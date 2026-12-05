@@ -288,6 +288,7 @@ private fun FoxtroApp(viewModel: VentarioViewModel) {
                     onExportPdf = viewModel::exportPdf,
                     onSendText = { text -> viewModel.analyzeText(text) },
                     onEditPeaStand = viewModel::openPeaStandDialog,
+                    onConsultAi = viewModel::consultAiForCurrentResult,
                 )
 
                 FoxtroTab.HISTORY -> HistoryScreen(

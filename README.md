@@ -30,7 +30,7 @@ Foxtro es una app Android offline-first para supervisores y agentes de rampa de 
 - **Inventario de plataforma** y alertas de déficit.
 - **Avisos operativos**: AKE/AKY impar, correo en dolly, bulk mixto, STROLLER, WCHR/WCMP, DGR, pharma, COMAT.
 - **Ajustes de accesibilidad**: tamaño de texto y póster de fondo.
-- **Asistente IA opcional**: detecta automáticamente los modelos disponibles de la clave del proveedor y recomienda el mejor para LIR. El parser y los cálculos nunca dependen de la IA.
+- **Asistente IA opcional**: detecta automáticamente los modelos disponibles de la clave del proveedor, recomienda el mejor para LIR y permite una **segunda opinión** de pallets, dollys y carretas. El parser y los cálculos nunca dependen de la IA.
 
 ## Reglas de cálculo verificadas
 
@@ -130,8 +130,9 @@ app/src/main/kotlin/com/ventario/lir/
 ## Asistente IA y privacidad
 
 - Las claves de IA son **opcionales**.
-- Se cifran con Android Keystore y solo se descifran para probar la conexión o descubrir modelos.
+- Se cifran con Android Keystore y solo se descifran para probar la conexión, descubrir modelos o ejecutar una segunda opinión solicitada.
 - Foxtro consulta el endpoint de modelos del proveedor para mostrar las opciones y elegir la mejor.
+- La **segunda opinión IA** se ejecuta solo al pulsar **Consultar IA**; recibe el LIR y el resumen local, y devuelve un JSON con pallets estándar, full-lock, dollys y carretas. La app compara ambos resultados y avisa si difieren.
 - El LIR, el OCR y el cálculo GSE funcionan **100 % offline**; nunca se envían a un servidor de Ventario.
 - Foxtro no manda un LIR a una IA por su cuenta.
 
@@ -141,7 +142,7 @@ app/src/main/kotlin/com/ventario/lir/
 .\gradlew.bat :app:testDebugUnitTest
 ```
 
-Cobertura actual: **40 pruebas unitarias**, incluyendo:
+Cobertura actual: **42 pruebas unitarias**, incluyendo:
 
 - vuelos de referencia y desglose estándar/full-lock,
 - AKE/AKY impar,

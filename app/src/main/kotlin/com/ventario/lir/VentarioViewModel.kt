@@ -7,6 +7,9 @@ import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ventario.lir.data.ai.AiKeyTester
+import com.ventario.lir.data.ai.AiLirAssessment
+import com.ventario.lir.data.ai.AiLirPromptBuilder
+import com.ventario.lir.data.ai.AiLirService
 import com.ventario.lir.data.ai.AiModelCatalog
 import com.ventario.lir.data.ai.AiModelCatalogService
 import com.ventario.lir.data.export.PeaReportExporter
@@ -65,6 +68,9 @@ data class VentarioUiState(
     val aiSelectedModels: Map<AiProvider, String> = emptyMap(),
     val aiModelLoading: Set<AiProvider> = emptySet(),
     val aiModelErrors: Map<AiProvider, String> = emptyMap(),
+    val aiAssessment: AiLirAssessment? = null,
+    val aiAssessmentLoading: Boolean = false,
+    val aiAssessmentError: String? = null,
     val connectivity: ConnectivityState = ConnectivityState.OFFLINE,
     val standDraft: String? = null,
     val isProcessing: Boolean = false,
@@ -213,6 +219,9 @@ class VentarioViewModel(application: Application) : AndroidViewModel(application
                 currentReportId = null,
                 isSavedToHistory = false,
                 currentSourceType = "TEXTO",
+                aiAssessment = null,
+                aiAssessmentLoading = false,
+                aiAssessmentError = null,
                 errorMessage = null,
             )
         }
@@ -345,6 +354,73 @@ class VentarioViewModel(application: Application) : AndroidViewModel(application
             if (result.isSuccess) {
                 detectAiModels(provider)
             }
+        }
+    }
+
+    fun consultAiForCurrentResult() {
+        val snapshot = _state.value
+        val result = snapshot.result ?: return
+        if (!snapshot.connectivity.isOnline) {
+            _state.update { it.copy(aiAssessmentError = "Se necesita internet solo para la segunda opinión IA.") }
+            return
+        }
+        val provider = AiProvider.entries.firstOrNull { snapshot.aiKeys[it] != null }
+        if (provider == null) {
+            _state.update { it.copy(aiAssessmentError = "Configura una clave de IA en Ajustes.") }
+            return
+        }
+        val modelId = snapshot.aiSelectedModels[provider]
+            ?: snapshot.aiModels[provider]?.recommendedId
+        if (modelId.isNullOrBlank()) {
+            _state.update { it.copy(aiAssessmentError = "Detecta y selecciona un modelo de IA.") }
+            return
+        }
+
+        viewModelScope.launch {
+            _state.update {
+                it.copy(
+                    aiAssessmentLoading = true,
+                    aiAssessmentError = null,
+                )
+            }
+            val key = withContext(Dispatchers.IO) { aiKeyStore.reveal(provider) }
+            if (key.isNullOrBlank()) {
+                _state.update {
+                    it.copy(
+                        aiAssessmentLoading = false,
+                        aiAssessmentError = "La clave de ${provider.displayName} no está disponible.",
+                    )
+                }
+                return@launch
+            }
+
+            val prompt = AiLirPromptBuilder.build(result)
+            AiLirService.analyze(provider, modelId, key, prompt)
+                .onSuccess { assessment ->
+                    val local = result.gseReport
+                    val agrees = assessment.standardPallets == local.palletDolliesStandardRequired &&
+                        assessment.fullLockPallets == local.palletDolliesFullLocksRequired &&
+                        assessment.dollys == local.containerDolliesRequired &&
+                        (
+                            assessment.bulkCarts == local.bulkCartsRequired ||
+                                assessment.bulkCarts == local.bulkCartsRecommended
+                            )
+                    _state.update {
+                        it.copy(
+                            aiAssessmentLoading = false,
+                            aiAssessment = assessment.copy(agreesWithLocal = agrees),
+                            aiAssessmentError = null,
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    _state.update {
+                        it.copy(
+                            aiAssessmentLoading = false,
+                            aiAssessmentError = error.message ?: "La IA no pudo analizar el LIR.",
+                        )
+                    }
+                }
         }
     }
 
@@ -525,6 +601,9 @@ class VentarioViewModel(application: Application) : AndroidViewModel(application
                 currentSourceType = sourceType,
                 currentReportId = null,
                 isSavedToHistory = false,
+                aiAssessment = null,
+                aiAssessmentLoading = false,
+                aiAssessmentError = null,
             )
         }
         if (_state.value.settings.hapticFeedback) {
@@ -642,6 +721,9 @@ class VentarioViewModel(application: Application) : AndroidViewModel(application
                         currentSourceType = report.sourceType,
                         currentReportId = report.id,
                         isSavedToHistory = true,
+                        aiAssessment = null,
+                        aiAssessmentLoading = false,
+                        aiAssessmentError = null,
                         errorMessage = null,
                     )
                 }

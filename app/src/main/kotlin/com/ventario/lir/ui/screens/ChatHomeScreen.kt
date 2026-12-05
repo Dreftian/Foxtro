@@ -41,6 +41,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -86,6 +87,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ventario.lir.VentarioUiState
+import com.ventario.lir.data.ai.AiLirAssessment
+import com.ventario.lir.data.prefs.AiProvider
 import com.ventario.lir.domain.Airline
 import com.ventario.lir.domain.AlertSeverity
 import com.ventario.lir.domain.GseAlert
@@ -128,9 +131,18 @@ fun ChatHomeScreen(
     onExportPdf: () -> Unit,
     onSendText: (String) -> Unit,
     onEditPeaStand: () -> Unit,
+    onConsultAi: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val result = state.result
+    val aiProvider = AiProvider.entries.firstOrNull { state.aiKeys[it] != null }
+    val aiModelId = aiProvider?.let {
+        state.aiSelectedModels[it] ?: state.aiModels[it]?.recommendedId
+    }
+    val aiModelLabel = aiProvider?.let { provider ->
+        state.aiModels[provider]?.models?.firstOrNull { it.id == aiModelId }?.displayName
+            ?: aiModelId
+    }
     val listState = rememberLazyListState()
     val focusManager = LocalFocusManager.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -199,6 +211,12 @@ fun ChatHomeScreen(
                                 result = result,
                                 dedicateMailDolly = state.inventory.dedicateMailDolly,
                                 isSavedToHistory = state.isSavedToHistory,
+                                aiProvider = aiProvider,
+                                aiModelLabel = aiModelLabel,
+                                aiAssessment = state.aiAssessment,
+                                aiAssessmentLoading = state.aiAssessmentLoading,
+                                aiAssessmentError = state.aiAssessmentError,
+                                onConsultAi = onConsultAi,
                                 onClearResult = onClearResult,
                                 onEditPeaStand = onEditPeaStand,
                                 onUldItemClick = onUldItemClick,
@@ -636,6 +654,12 @@ private fun ResultMessage(
     result: ParsedLirResult,
     dedicateMailDolly: Boolean,
     isSavedToHistory: Boolean,
+    aiProvider: AiProvider?,
+    aiModelLabel: String?,
+    aiAssessment: AiLirAssessment?,
+    aiAssessmentLoading: Boolean,
+    aiAssessmentError: String?,
+    onConsultAi: () -> Unit,
     onClearResult: () -> Unit,
     onEditPeaStand: () -> Unit,
     onUldItemClick: (UldItem) -> Unit,
@@ -652,6 +676,12 @@ private fun ResultMessage(
             result = result,
             dedicateMailDolly = dedicateMailDolly,
             isSavedToHistory = isSavedToHistory,
+            aiProvider = aiProvider,
+            aiModelLabel = aiModelLabel,
+            aiAssessment = aiAssessment,
+            aiAssessmentLoading = aiAssessmentLoading,
+            aiAssessmentError = aiAssessmentError,
+            onConsultAi = onConsultAi,
             onClearResult = onClearResult,
             onEditPeaStand = onEditPeaStand,
             onUldItemClick = onUldItemClick,
@@ -668,6 +698,12 @@ private fun FlightResultContent(
     result: ParsedLirResult,
     dedicateMailDolly: Boolean,
     isSavedToHistory: Boolean,
+    aiProvider: AiProvider?,
+    aiModelLabel: String?,
+    aiAssessment: AiLirAssessment?,
+    aiAssessmentLoading: Boolean,
+    aiAssessmentError: String?,
+    onConsultAi: () -> Unit,
     onClearResult: () -> Unit,
     onEditPeaStand: () -> Unit,
     onUldItemClick: (UldItem) -> Unit,
@@ -904,6 +940,20 @@ private fun FlightResultContent(
         )
     }
 
+    if (aiProvider != null && !aiModelLabel.isNullOrBlank()) {
+        Spacer(modifier = Modifier.height(9.dp))
+        FoxtroReveal(visible = true, delayMillis = 230) {
+            AiSecondOpinionCard(
+                provider = aiProvider,
+                modelLabel = aiModelLabel,
+                assessment = aiAssessment,
+                loading = aiAssessmentLoading,
+                error = aiAssessmentError,
+                onConsult = onConsultAi,
+            )
+        }
+    }
+
     if (report.containerDolliesMail > 0) {
         Spacer(modifier = Modifier.height(9.dp))
         FoxtroReveal(visible = true, delayMillis = 240) {
@@ -1080,6 +1130,245 @@ private fun EquipmentOrderRow(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun AiSecondOpinionCard(
+    provider: AiProvider,
+    modelLabel: String,
+    assessment: AiLirAssessment?,
+    loading: Boolean,
+    error: String?,
+    onConsult: () -> Unit,
+) {
+    val accent = VentarioColors.VioletSpecial
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(13.dp),
+        color = VentarioColors.SurfaceElevated,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.30f)),
+    ) {
+        Column(modifier = Modifier.padding(11.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(accent.copy(alpha = 0.13f))
+                        .border(1.dp, accent.copy(alpha = 0.30f), RoundedCornerShape(9.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Segunda opinión IA",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = VentarioColors.TextPrimary,
+                    )
+                    Text(
+                        text = "${provider.displayName} · $modelLabel",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = VentarioColors.TextMuted,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (assessment != null) {
+                    TelemetryBadge(text = "IA", accentColor = accent)
+                }
+            }
+
+            if (assessment == null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Contrasta el LIR y el cálculo local para revisar pallets, dollys y carretas. " +
+                        "Solo se envía cuando pulsas el botón.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = VentarioColors.TextSecondary,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                if (loading) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        FoxtroTypingDots()
+                        Text(
+                            text = "Consultando modelo...",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = VentarioColors.TextMuted,
+                        )
+                    }
+                } else {
+                    AiConsultButton(
+                        label = "Consultar IA",
+                        accent = accent,
+                        onClick = onConsult,
+                    )
+                }
+            } else {
+                Spacer(modifier = Modifier.height(9.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    AiMiniStat(
+                        label = "Estándar",
+                        value = assessment.standardPallets,
+                        accent = VentarioColors.AmberAlert,
+                        modifier = Modifier.weight(1f),
+                    )
+                    AiMiniStat(
+                        label = "Full-lock",
+                        value = assessment.fullLockPallets,
+                        accent = VentarioColors.CyanFullLock,
+                        modifier = Modifier.weight(1f),
+                    )
+                    AiMiniStat(
+                        label = "Dollys",
+                        value = assessment.dollys,
+                        accent = VentarioColors.EmeraldDolly,
+                        modifier = Modifier.weight(1f),
+                    )
+                    AiMiniStat(
+                        label = "Bulk",
+                        value = assessment.bulkCarts,
+                        accent = VentarioColors.RoseBulk,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(modifier = Modifier.height(7.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    val agrees = assessment.agreesWithLocal
+                    Icon(
+                        imageVector = if (agrees) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
+                        contentDescription = null,
+                        tint = if (agrees) VentarioColors.EmeraldDolly else VentarioColors.AmberAlert,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = if (agrees) {
+                            "Coincide con el cálculo local"
+                        } else {
+                            "Difiere del cálculo local · revisa la LIR"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (agrees) VentarioColors.EmeraldDolly else VentarioColors.AmberAlert,
+                    )
+                }
+                assessment.notes.take(3).forEach { note ->
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = "• ${note.take(180)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = VentarioColors.TextSecondary,
+                    )
+                }
+                Spacer(modifier = Modifier.height(7.dp))
+                if (loading) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        FoxtroTypingDots()
+                        Text(
+                            text = "Actualizando...",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = VentarioColors.TextMuted,
+                        )
+                    }
+                } else {
+                    Text(
+                        text = "Volver a consultar",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = accent,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(onClick = onConsult)
+                            .padding(horizontal = 4.dp, vertical = 3.dp),
+                    )
+                }
+                Spacer(modifier = Modifier.height(5.dp))
+                Text(
+                    text = "Apoyo IA. El cálculo local sigue siendo la referencia operativa.",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                    color = VentarioColors.TextDim,
+                )
+            }
+
+            if (error != null) {
+                Spacer(modifier = Modifier.height(5.dp))
+                Text(
+                    text = error,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = VentarioColors.CriticalRed,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiConsultButton(
+    label: String,
+    accent: Color,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .clip(RoundedCornerShape(9.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(9.dp),
+        color = accent.copy(alpha = 0.13f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.40f)),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = accent,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+        )
+    }
+}
+
+@Composable
+private fun AiMiniStat(
+    label: String,
+    value: Int?,
+    accent: Color,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(accent.copy(alpha = 0.07f))
+            .padding(horizontal = 6.dp, vertical = 6.dp),
+    ) {
+        Text(
+            text = value?.toString() ?: "—",
+            style = VentarioTextStyles.MonoSmall.copy(fontWeight = FontWeight.Bold, fontSize = 18.sp),
+            color = accent,
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+            color = VentarioColors.TextMuted,
+            maxLines = 1,
+        )
     }
 }
 

@@ -149,8 +149,9 @@ object AiModelCatalogService {
 
         var score = when (provider) {
             AiProvider.GEMINI -> when {
+                "gemini-3" in id && "pro" in id -> 135
                 "gemini-3" in id -> 110
-                "gemini-2.5-pro" in id -> 105
+                "gemini-2.5-pro" in id -> 125
                 "gemini-2.5-flash" in id -> 92
                 "gemini-2.0" in id -> 62
                 "gemini-1.5-pro" in id -> 40

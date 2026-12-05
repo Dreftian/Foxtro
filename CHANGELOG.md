@@ -16,8 +16,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - Historial local con Room, exportación a PDF y copia para WhatsApp.
 - Inventario de plataforma con alertas de déficit.
 - Ajustes de apariencia: tamaño de texto y póster de fondo.
-- Asistente IA opcional con claves cifradas y detección automática de modelos.
-- Selección del mejor modelo disponible por proveedor, con opción manual.
+- Asistente IA opcional con claves cifradas, detección automática de modelos y selección manual del modelo.
+- Segunda opinión IA de pallets, dollys y carretas por vuelo/aerolínea, con comparación contra el cálculo local.
 - Logos reales de aerolíneas y Talma, mascota 3D y animaciones de resultado.
 
 ### Corregido
@@ -40,7 +40,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### Verificado
 
-- 40 pruebas unitarias.
+- 42 pruebas unitarias.
 - Release instalado y probado en dispositivo Android.
 - OCR de cámara y galería.
 - AC0088, AF500, KL743 y DL0151.
