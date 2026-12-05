@@ -1,0 +1,38 @@
+# Android / Gradle
+.gradle/
+.kotlin/
+build/
+/app/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+local.properties
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.DS_Store
+
+# Signing and secrets
+*.jks
+*.keystore
+keystore.properties
+secrets.properties
+.env
+.env.*
+
+# Build artifacts for local testing only
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# Logs and temporary files
+*.log
+*.hprof
+*.tmp
+/screenshots/
