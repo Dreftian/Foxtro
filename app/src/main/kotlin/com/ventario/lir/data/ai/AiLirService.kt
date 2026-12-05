@@ -270,6 +270,11 @@ object AiLirPromptBuilder {
                     item.specialCodes.joinToString("/")
             }
             .take(MAX_POSITIONS_CHARS)
+        val bulkReference = if (local.bulkCartsRecommended > local.bulkCartsRequired) {
+            "${local.bulkCartsRequired} base / ${local.bulkCartsRecommended} recomendadas"
+        } else {
+            "${local.bulkCartsRequired}"
+        }
 
         return """
             Analiza esta LIR de LLEGADA a LIM para Talma / LAP.
@@ -292,7 +297,7 @@ object AiLirPromptBuilder {
             - Estándar: ${local.palletDolliesStandardRequired}
             - Full-lock: ${local.palletDolliesFullLocksRequired}
             - Dollys: ${local.containerDolliesRequired}
-            - Carretas bulk: ${local.bulkCartsRequired}
+            - Carretas bulk: $bulkReference
 
             Posiciones detectadas:
             $positions
