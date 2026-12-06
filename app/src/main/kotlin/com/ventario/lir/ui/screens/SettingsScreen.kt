@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -34,18 +35,23 @@ import androidx.compose.material.icons.rounded.Brightness6
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.SignalCellularAlt
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.Button
@@ -56,6 +62,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -76,6 +83,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -84,6 +92,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -95,6 +104,9 @@ import com.ventario.lir.data.prefs.AiProvider
 import com.ventario.lir.data.prefs.FoxtroSettings
 import com.ventario.lir.data.prefs.FoxtroPoster
 import com.ventario.lir.data.prefs.FoxtroTextSize
+import com.ventario.lir.data.update.GITHUB_OWNER
+import com.ventario.lir.data.update.GITHUB_REPO
+import com.ventario.lir.data.update.UpdateCheckResult
 import com.ventario.lir.domain.Airline
 import com.ventario.lir.ui.components.FoxtroIconTile
 import com.ventario.lir.ui.components.FoxtroMark
@@ -105,6 +117,7 @@ import com.ventario.lir.ui.components.TelemetryBadge
 import com.ventario.lir.ui.theme.VentarioColors
 import com.ventario.lir.ui.theme.VentarioTextStyles
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 /**
  * Tab 4: operation toggles, app information, supported airline formats and privacy.
@@ -116,6 +129,17 @@ fun SettingsScreen(
     connectivity: ConnectivityState,
     historyCount: Int,
     versionName: String,
+    versionCode: Int = 1,
+    checkingUpdate: Boolean = false,
+    updateCheckResult: UpdateCheckResult? = null,
+    downloadingUpdate: Boolean = false,
+    downloadProgress: Float = 0f,
+    hasGitHubToken: Boolean = false,
+    onCheckUpdates: () -> Unit = {},
+    onDownloadAndInstallUpdate: () -> Unit = {},
+    onSaveGitHubToken: (String) -> Unit = {},
+    onClearGitHubToken: () -> Unit = {},
+    onOpenGitHubReleases: () -> Unit = {},
     onAutoSaveChange: (Boolean) -> Unit,
     onConfirmDeleteChange: (Boolean) -> Unit,
     onKeepScreenOnChange: (Boolean) -> Unit,
@@ -175,6 +199,25 @@ fun SettingsScreen(
                 ConnectionCard(
                     connectivityLabel = connectivityLabel,
                     connectivity = connectivity,
+                )
+            }
+
+            item { FoxtroSectionHeader(title = "Actualizaciones desde GitHub") }
+
+            item {
+                GitHubUpdatesCard(
+                    versionName = versionName,
+                    versionCode = versionCode,
+                    checkingUpdate = checkingUpdate,
+                    updateCheckResult = updateCheckResult,
+                    downloadingUpdate = downloadingUpdate,
+                    downloadProgress = downloadProgress,
+                    hasGitHubToken = hasGitHubToken,
+                    onCheckUpdates = onCheckUpdates,
+                    onDownloadAndInstall = onDownloadAndInstallUpdate,
+                    onSaveToken = onSaveGitHubToken,
+                    onClearToken = onClearGitHubToken,
+                    onOpenReleases = onOpenGitHubReleases,
                 )
             }
 
@@ -291,6 +334,10 @@ fun SettingsScreen(
             }
 
             item {
+                CreatorCreditCard()
+            }
+
+            item {
                 OutlinedButton(
                     onClick = onResetSettings,
                     modifier = Modifier.fillMaxWidth(),
@@ -315,7 +362,7 @@ fun SettingsScreen(
 
             item {
                 Text(
-                    text = "FOXTRO · v$versionName · Talma / LAP · LIM",
+                    text = "FOXTRO · v$versionName · Creado por: Dreftian · Talma / LAP · LIM",
                     style = MaterialTheme.typography.labelSmall,
                     color = VentarioColors.TextDim,
                     textAlign = TextAlign.Center,
@@ -775,6 +822,11 @@ private fun AboutCard(
                     text = "Versión $versionName",
                     style = MaterialTheme.typography.labelSmall,
                     color = VentarioColors.TextDim,
+                )
+                Text(
+                    text = "Creado por: Dreftian",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = VentarioColors.CyanFullLock,
                 )
             }
             TelemetryBadge(
@@ -1526,4 +1578,604 @@ private fun AiKeyDialog(
             }
         }
     }
+}
+
+@Composable
+private fun GitHubUpdatesCard(
+    versionName: String,
+    versionCode: Int,
+    checkingUpdate: Boolean,
+    updateCheckResult: UpdateCheckResult?,
+    downloadingUpdate: Boolean,
+    downloadProgress: Float,
+    hasGitHubToken: Boolean,
+    onCheckUpdates: () -> Unit,
+    onDownloadAndInstall: () -> Unit,
+    onSaveToken: (String) -> Unit,
+    onClearToken: () -> Unit,
+    onOpenReleases: () -> Unit,
+) {
+    var showTokenDialog by rememberSaveable { mutableStateOf(false) }
+
+    OledCard(
+        containerColor = VentarioColors.SurfaceDark,
+        borderColor = when (updateCheckResult) {
+            is UpdateCheckResult.UpdateAvailable -> VentarioColors.CyanFullLock.copy(alpha = 0.5f)
+            is UpdateCheckResult.UpToDate -> VentarioColors.EmeraldDolly.copy(alpha = 0.4f)
+            else -> VentarioColors.Hairline
+        },
+        contentPadding = PaddingValues(14.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(11.dp),
+        ) {
+            FoxtroIconTile(
+                icon = Icons.Rounded.SystemUpdate,
+                accent = VentarioColors.CyanFullLock,
+                size = 36.dp,
+                iconSize = 18.dp,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Actualizaciones desde GitHub",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = VentarioColors.TextPrimary,
+                )
+                Text(
+                    text = "v$versionName · build $versionCode · $GITHUB_OWNER/$GITHUB_REPO",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = VentarioColors.TextMuted,
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        when (updateCheckResult) {
+            is UpdateCheckResult.UpToDate -> {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = VentarioColors.EmeraldDolly.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, VentarioColors.EmeraldDolly.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = VentarioColors.EmeraldDolly,
+                            modifier = Modifier.size(17.dp),
+                        )
+                        Text(
+                            text = "Tu app está actualizada (${updateCheckResult.latestTag})",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = VentarioColors.EmeraldDolly,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+            }
+
+            is UpdateCheckResult.UpdateAvailable -> {
+                val release = updateCheckResult.release
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = VentarioColors.SurfaceElevated,
+                    border = BorderStroke(1.dp, VentarioColors.CyanFullLock.copy(alpha = 0.55f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            TelemetryBadge(
+                                text = "DISPONIBLE",
+                                accentColor = VentarioColors.EmeraldDolly,
+                            )
+                            Text(
+                                text = release.tagName,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = VentarioColors.CyanFullLock,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (release.apkSizeBytes > 0L) {
+                                Text(
+                                    text = formatApkSize(release.apkSizeBytes),
+                                    style = VentarioTextStyles.MonoSmall,
+                                    color = VentarioColors.TextMuted,
+                                )
+                            }
+                        }
+
+                        val notesSnippet = release.body.trim()
+                        if (notesSnippet.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = notesSnippet,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = VentarioColors.TextSecondary,
+                                maxLines = 4,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        if (downloadingUpdate) {
+                            LinearProgressIndicator(
+                                progress = { downloadProgress.coerceIn(0f, 1f) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(CircleShape),
+                                color = VentarioColors.CyanFullLock,
+                                trackColor = VentarioColors.SurfaceDark,
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "Descargando APK... ${(downloadProgress * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = VentarioColors.CyanFullLock,
+                            )
+                        } else {
+                            Button(
+                                onClick = onDownloadAndInstall,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = VentarioColors.EmeraldDolly,
+                                    contentColor = VentarioColors.OledBlack,
+                                ),
+                                contentPadding = PaddingValues(vertical = 10.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Download,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(17.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Descargar e instalar",
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+            }
+
+            is UpdateCheckResult.Error -> {
+                val accent = if (updateCheckResult.isAuthOrPrivateRepo) {
+                    VentarioColors.AmberAlert
+                } else {
+                    VentarioColors.CriticalRed
+                }
+                Surface(
+                    shape = RoundedCornerShape(11.dp),
+                    color = accent.copy(alpha = 0.10f),
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.42f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(11.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.WarningAmber,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier
+                                    .padding(top = 1.dp)
+                                    .size(16.dp),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                if (updateCheckResult.isAuthOrPrivateRepo) {
+                                    Text(
+                                        text = "$GITHUB_OWNER/$GITHUB_REPO es privado o no tiene release público",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = accent,
+                                    )
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                }
+                                Text(
+                                    text = updateCheckResult.message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = VentarioColors.TextSecondary,
+                                )
+                            }
+                        }
+                        if (updateCheckResult.isAuthOrPrivateRepo) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                OutlinedButton(
+                                    onClick = { showTokenDialog = true },
+                                    shape = RoundedCornerShape(9.dp),
+                                    border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                ) {
+                                    Text(
+                                        text = "Configurar token",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = accent,
+                                    )
+                                }
+                                TextButton(
+                                    onClick = onOpenReleases,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                ) {
+                                    Text(
+                                        text = "Abrir Releases",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = VentarioColors.TextSecondary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+            }
+
+            null -> Unit
+        }
+
+        Button(
+            onClick = onCheckUpdates,
+            enabled = !checkingUpdate && !downloadingUpdate,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(11.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = VentarioColors.CyanFullLock,
+                contentColor = VentarioColors.OledBlack,
+                disabledContainerColor = VentarioColors.SurfaceElevated,
+                disabledContentColor = VentarioColors.TextMuted,
+            ),
+            contentPadding = PaddingValues(vertical = 10.dp),
+        ) {
+            if (checkingUpdate) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                    color = VentarioColors.CyanFullLock,
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Buscando actualizaciones...",
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = null,
+                    modifier = Modifier.size(17.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Buscar actualizaciones",
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        HorizontalDivider(color = VentarioColors.HairlineSubtle)
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .clickable { showTokenDialog = true }
+                .padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            FoxtroIconTile(
+                icon = Icons.Rounded.Key,
+                accent = if (hasGitHubToken) VentarioColors.EmeraldDolly else VentarioColors.TextMuted,
+                size = 30.dp,
+                iconSize = 15.dp,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Token de GitHub (repo privado)",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = VentarioColors.TextPrimary,
+                )
+                if (hasGitHubToken) {
+                    Spacer(modifier = Modifier.height(3.dp))
+                    TelemetryBadge(
+                        text = "Token guardado (cifrado)",
+                        accentColor = VentarioColors.EmeraldDolly,
+                    )
+                } else {
+                    Text(
+                        text = "Opcional · solo si $GITHUB_OWNER/$GITHUB_REPO es privado",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = VentarioColors.TextDim,
+                    )
+                }
+            }
+            Text(
+                text = if (hasGitHubToken) "Gestionar" else "Añadir",
+                style = MaterialTheme.typography.labelMedium,
+                color = VentarioColors.CyanFullLock,
+            )
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
+        TextButton(
+            onClick = onOpenReleases,
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(vertical = 4.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.OpenInNew,
+                contentDescription = null,
+                tint = VentarioColors.TextSecondary,
+                modifier = Modifier.size(15.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "Ver releases en GitHub",
+                style = MaterialTheme.typography.labelMedium,
+                color = VentarioColors.TextSecondary,
+            )
+        }
+    }
+
+    if (showTokenDialog) {
+        GitHubTokenDialog(
+            hasToken = hasGitHubToken,
+            onDismiss = { showTokenDialog = false },
+            onSave = { token ->
+                onSaveToken(token)
+                showTokenDialog = false
+            },
+            onClear = {
+                onClearToken()
+                showTokenDialog = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun GitHubTokenDialog(
+    hasToken: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+    onClear: () -> Unit,
+) {
+    var tokenText by remember { mutableStateOf("") }
+    var reveal by remember { mutableStateOf(false) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            shape = RoundedCornerShape(20.dp),
+            color = VentarioColors.SurfaceDark,
+            border = BorderStroke(1.dp, VentarioColors.HairlineBright),
+        ) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(18.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    FoxtroIconTile(
+                        icon = Icons.Rounded.Key,
+                        accent = VentarioColors.CyanFullLock,
+                        size = 34.dp,
+                        iconSize = 17.dp,
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Token de GitHub",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = VentarioColors.TextPrimary,
+                        )
+                        Text(
+                            text = "Repo privado · $GITHUB_OWNER/$GITHUB_REPO",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = VentarioColors.TextDim,
+                        )
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Cerrar",
+                            tint = VentarioColors.TextMuted,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                if (hasToken) {
+                    TelemetryBadge(
+                        text = "Token guardado (cifrado)",
+                        accentColor = VentarioColors.EmeraldDolly,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+                Text(
+                    text = "Opcional. Úsalo si $GITHUB_OWNER/$GITHUB_REPO es privado. Se cifra con Android Keystore y solo se envía a la API de GitHub al buscar o descargar releases.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = VentarioColors.TextSecondary,
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = tokenText,
+                    onValueChange = { tokenText = it.trim() },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Personal Access Token") },
+                    placeholder = { Text("ghp_... o github_pat_...") },
+                    visualTransformation = if (reveal) {
+                        VisualTransformation.None
+                    } else {
+                        PasswordVisualTransformation()
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    trailingIcon = {
+                        IconButton(onClick = { reveal = !reveal }) {
+                            Icon(
+                                imageVector = if (reveal) {
+                                    Icons.Rounded.VisibilityOff
+                                } else {
+                                    Icons.Rounded.Visibility
+                                },
+                                contentDescription = if (reveal) "Ocultar token" else "Mostrar token",
+                                tint = VentarioColors.TextMuted,
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+                    },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = VentarioColors.CyanFullLock,
+                        unfocusedBorderColor = VentarioColors.HairlineBright,
+                        focusedLabelColor = VentarioColors.CyanFullLock,
+                        cursorColor = VentarioColors.CyanFullLock,
+                        focusedTextColor = VentarioColors.TextPrimary,
+                        unfocusedTextColor = VentarioColors.TextPrimary,
+                    ),
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (hasToken) {
+                        OutlinedButton(
+                            onClick = onClear,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(11.dp),
+                            border = BorderStroke(1.dp, VentarioColors.CriticalRed.copy(alpha = 0.55f)),
+                            contentPadding = PaddingValues(vertical = 10.dp),
+                        ) {
+                            Text(
+                                text = "Eliminar",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = VentarioColors.CriticalRed,
+                            )
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(11.dp),
+                            border = BorderStroke(1.dp, VentarioColors.HairlineBright),
+                            contentPadding = PaddingValues(vertical = 10.dp),
+                        ) {
+                            Text(
+                                text = "Cancelar",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = VentarioColors.TextSecondary,
+                            )
+                        }
+                    }
+                    Button(
+                        onClick = { onSave(tokenText) },
+                        modifier = Modifier.weight(1f),
+                        enabled = tokenText.isNotBlank(),
+                        shape = RoundedCornerShape(11.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = VentarioColors.CyanFullLock,
+                            contentColor = VentarioColors.OledBlack,
+                            disabledContainerColor = VentarioColors.SurfaceElevated,
+                            disabledContentColor = VentarioColors.TextDim,
+                        ),
+                        contentPadding = PaddingValues(vertical = 10.dp),
+                    ) {
+                        Text(
+                            text = "Guardar",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CreatorCreditCard() {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = VentarioColors.SurfaceDark,
+        border = BorderStroke(
+            1.dp,
+            Brush.horizontalGradient(
+                colors = listOf(
+                    VentarioColors.CyanFullLock.copy(alpha = 0.55f),
+                    VentarioColors.EmeraldDolly.copy(alpha = 0.55f),
+                ),
+            ),
+        ),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(VentarioColors.CyanFullLockGlow),
+                contentAlignment = Alignment.Center,
+            ) {
+                FoxtroMark(modifier = Modifier.size(22.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Creado por: Dreftian",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = VentarioColors.TextPrimary,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "Foxtro · Copiloto de rampa · Talma / LAP · LIM",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = VentarioColors.TextMuted,
+                )
+            }
+            TelemetryBadge(
+                text = "DREFTIAN",
+                accentColor = VentarioColors.EmeraldDolly,
+            )
+        }
+    }
+}
+
+private fun formatApkSize(bytes: Long): String {
+    if (bytes <= 0L) return ""
+    val mb = bytes / (1024.0 * 1024.0)
+    return String.format(Locale.US, "%.1f MB", mb)
 }

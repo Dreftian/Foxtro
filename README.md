@@ -7,7 +7,7 @@ Foxtro es una app Android offline-first para supervisores y agentes de rampa de 
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.x-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
-[![Release](https://img.shields.io/badge/release-v1.0.0-38BDF8)](../../releases/tag/v1.0.0)
+[![Release](https://img.shields.io/badge/release-v1.0.1-38BDF8)](../../releases/tag/v1.0.1)
 [![Offline](https://img.shields.io/badge/OCR-100%25%20offline-22C55E)](#privacidad)
 
 ## Capturas
@@ -30,6 +30,7 @@ Foxtro es una app Android offline-first para supervisores y agentes de rampa de 
 - **Inventario de plataforma** y alertas de déficit.
 - **Avisos operativos**: AKE/AKY impar, correo en dolly, bulk mixto, STROLLER, WCHR/WCMP, DGR, pharma, COMAT.
 - **Ajustes de accesibilidad**: tamaño de texto y póster de fondo.
+- **Actualizaciones OTA desde GitHub (`Dreftian/Foxtro`)**: verificación automática y manual contra GitHub Releases, descarga con verificación SHA-256 e instalación directa (con soporte opcional de token cifrado para repositorios privados).
 - **Asistente IA opcional**: detecta automáticamente los modelos disponibles de la clave del proveedor, recomienda el mejor para LIR y permite una **segunda opinión** de pallets, dollys y carretas. El parser y los cálculos nunca dependen de la IA.
 
 ## Reglas de cálculo verificadas
@@ -96,12 +97,12 @@ Para release:
 ./gradlew :app:assembleRelease
 ```
 
-La configuración de firma no se versiona. El APK publicado en GitHub Releases para v1.0.0 está firmado para instalación directa por USB/sideload.
+La configuración de firma no se versiona. El APK publicado en GitHub Releases para `v1.0.1` está firmado para instalación directa por USB/sideload y actualizable vía OTA desde la app.
 
 ## Instalar el APK
 
-1. Descarga `Foxtro-v1.0.0.apk` desde [Releases](../../releases/tag/v1.0.0).
-2. Habilita “Instalar apps desconocidas” para el explorador de archivos.
+1. Descarga `Foxtro-v1.0.1.apk` desde [Releases](../../releases/tag/v1.0.1) (o actualiza directamente desde **Ajustes → Actualizaciones desde GitHub** si ya tienes Foxtro instalado).
+2. Habilita “Instalar apps desconocidas” para el explorador de archivos o para Foxtro.
 3. Instala y abre Foxtro.
 4. Opcional: en **Ajustes → Asistente IA**, guarda una clave de Google Gemini. Foxtro detectará los modelos disponibles y seleccionará el mejor para LIR.
 
@@ -114,7 +115,8 @@ app/src/main/kotlin/com/ventario/lir/
 │   ├── local/       # Room: historial e inventario
 │   ├── ocr/         # ML Kit + reconstrucción espacial + modo borroso
 │   ├── pdf/         # PdfRenderer + OCR por página
-│   ├── prefs/       # ajustes, Keystore y modelos seleccionados
+│   ├── prefs/       # ajustes, Keystore (IA y token GitHub) y modelos seleccionados
+│   ├── update/      # OTA desde GitHub Releases (Dreftian/Foxtro) + SHA-256
 │   └── export/      # PDF y texto para WhatsApp
 ├── domain/          # parser, modelos, GSE, cálculos y muestras
 └── ui/              # Compose, chat, historial, equipos y ajustes
@@ -161,6 +163,6 @@ Cobertura actual: **42 pruebas unitarias**, incluyendo:
 
 ## Licencia y marcas
 
-Código y APK: **propiedad de Dreftian / Ventario**. Todos los derechos reservados; no se concede permiso de redistribución sin autorización.
+**Creado por: Dreftian.** Código y APK: **propiedad de Dreftian / Ventario**. Todos los derechos reservados; no se concede permiso de redistribución sin autorización.
 
 Talma, LAP, Air France, KLM, Air Canada y Delta son marcas de sus respectivos titulares. Los logos se incluyen únicamente para identificación operativa de la aerolínea en la app.

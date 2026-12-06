@@ -29,6 +29,7 @@ data class FoxtroSettings(
     val showSamplesOnHome: Boolean = true,
     val textSize: FoxtroTextSize = FoxtroTextSize.NORMAL,
     val poster: FoxtroPoster = FoxtroPoster.OLED,
+    val lastUpdateCheckEpochMs: Long = 0L,
 )
 
 /**
@@ -42,6 +43,9 @@ class AppPreferences(context: Context) {
     private val _settings = MutableStateFlow(read())
     val settings: StateFlow<FoxtroSettings> = _settings.asStateFlow()
 
+    val lastUpdateCheckEpochMs: Long
+        get() = _settings.value.lastUpdateCheckEpochMs
+
     fun update(transform: (FoxtroSettings) -> FoxtroSettings) {
         val updated = transform(_settings.value)
         _settings.value = updated
@@ -53,7 +57,12 @@ class AppPreferences(context: Context) {
             .putBoolean(KEY_SHOW_SAMPLES, updated.showSamplesOnHome)
             .putString(KEY_TEXT_SIZE, updated.textSize.name)
             .putString(KEY_POSTER, updated.poster.name)
+            .putLong(KEY_LAST_UPDATE_CHECK, updated.lastUpdateCheckEpochMs)
             .apply()
+    }
+
+    fun markUpdateChecked(epochMs: Long = System.currentTimeMillis()) {
+        update { it.copy(lastUpdateCheckEpochMs = epochMs) }
     }
 
     fun reset() {
@@ -72,6 +81,7 @@ class AppPreferences(context: Context) {
         poster = prefs.getString(KEY_POSTER, null)
             ?.let { runCatching { FoxtroPoster.valueOf(it) }.getOrNull() }
             ?: FoxtroPoster.OLED,
+        lastUpdateCheckEpochMs = prefs.getLong(KEY_LAST_UPDATE_CHECK, 0L),
     )
 
     private companion object {
@@ -83,5 +93,6 @@ class AppPreferences(context: Context) {
         const val KEY_SHOW_SAMPLES = "show_samples_on_home"
         const val KEY_TEXT_SIZE = "text_size"
         const val KEY_POSTER = "poster_style"
+        const val KEY_LAST_UPDATE_CHECK = "last_update_check_epoch_ms"
     }
 }

@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Description
@@ -55,11 +56,13 @@ import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -89,6 +92,7 @@ import androidx.compose.ui.unit.sp
 import com.ventario.lir.VentarioUiState
 import com.ventario.lir.data.ai.AiLirAssessment
 import com.ventario.lir.data.prefs.AiProvider
+import com.ventario.lir.data.update.UpdateCheckResult
 import com.ventario.lir.domain.Airline
 import com.ventario.lir.domain.AlertSeverity
 import com.ventario.lir.domain.GseAlert
@@ -102,6 +106,7 @@ import com.ventario.lir.ui.components.FoxtroAnimatedCount
 import com.ventario.lir.ui.components.FoxtroPlaneBot
 import com.ventario.lir.ui.components.FoxtroReveal
 import com.ventario.lir.ui.components.FoxtroTypingDots
+import com.ventario.lir.ui.components.OledCard
 import com.ventario.lir.ui.components.PalletDollyFullLocksIcon
 import com.ventario.lir.ui.components.PalletDollyStandardIcon
 import com.ventario.lir.ui.components.TelemetryBadge
@@ -132,6 +137,9 @@ fun ChatHomeScreen(
     onSendText: (String) -> Unit,
     onEditPeaStand: () -> Unit,
     onConsultAi: () -> Unit,
+    onGoToUpdateSettings: () -> Unit = {},
+    onUpdateNow: () -> Unit = {},
+    onDismissUpdateBanner: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val result = state.result
@@ -180,6 +188,30 @@ fun ChatHomeScreen(
                 .fillMaxWidth()
                 .fillMaxHeight(),
         ) {
+            val availableUpdate = state.updateCheckResult as? UpdateCheckResult.UpdateAvailable
+            AnimatedVisibility(
+                visible = availableUpdate != null && !state.updateBannerDismissed,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
+                availableUpdate?.let { update ->
+                    UpdateAvailableBanner(
+                        tagName = update.release.tagName,
+                        downloading = state.downloadingUpdate,
+                        downloadProgress = state.downloadProgress,
+                        onGoToSettings = onGoToUpdateSettings,
+                        onUpdateNow = onUpdateNow,
+                        onDismiss = onDismissUpdateBanner,
+                        modifier = Modifier.padding(
+                            start = 14.dp,
+                            top = 8.dp,
+                            end = 14.dp,
+                            bottom = 2.dp,
+                        ),
+                    )
+                }
+            }
+
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -1893,4 +1925,118 @@ private fun bulkPositionsLabel(result: ParsedLirResult): String {
         .joinToString("/") { it.position }
         .ifBlank { "5/50/51/52" }
     return "Bodega $positions"
+}
+
+@Composable
+private fun UpdateAvailableBanner(
+    tagName: String,
+    downloading: Boolean,
+    downloadProgress: Float,
+    onGoToSettings: () -> Unit,
+    onUpdateNow: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    OledCard(
+        modifier = modifier.fillMaxWidth(),
+        containerColor = VentarioColors.SurfaceDark,
+        borderColor = VentarioColors.CyanFullLock.copy(alpha = 0.48f),
+        shape = RoundedCornerShape(14.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(VentarioColors.CyanFullLock.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SystemUpdate,
+                    contentDescription = null,
+                    tint = VentarioColors.CyanFullLock,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            Text(
+                text = "Nueva versión $tagName disponible",
+                style = MaterialTheme.typography.titleSmall,
+                color = VentarioColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.size(28.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Cerrar aviso de actualización",
+                    tint = VentarioColors.TextMuted,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        if (downloading) {
+            LinearProgressIndicator(
+                progress = { downloadProgress.coerceIn(0f, 1f) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(CircleShape),
+                color = VentarioColors.CyanFullLock,
+                trackColor = VentarioColors.SurfaceElevated,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Descargando actualización (${(downloadProgress * 100).toInt()}%)...",
+                style = MaterialTheme.typography.labelSmall,
+                color = VentarioColors.CyanFullLock,
+            )
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(9.dp))
+                        .clickable(onClick = onUpdateNow),
+                    shape = RoundedCornerShape(9.dp),
+                    color = VentarioColors.CyanFullLock,
+                ) {
+                    Text(
+                        text = "Actualizar",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = VentarioColors.OledBlack,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+                Surface(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(9.dp))
+                        .clickable(onClick = onGoToSettings),
+                    shape = RoundedCornerShape(9.dp),
+                    color = VentarioColors.SurfaceElevated,
+                    border = BorderStroke(1.dp, VentarioColors.HairlineBright),
+                ) {
+                    Text(
+                        text = "Ir a Configuración",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = VentarioColors.TextSecondary,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+            }
+        }
+    }
 }

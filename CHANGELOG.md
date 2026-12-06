@@ -4,6 +4,20 @@ Todas las versiones relevantes de Foxtro se documentan aquí.
 
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el versionado semántico.
 
+## [1.0.1] - 2026-12-06
+
+### Añadido
+
+- Actualizaciones OTA desde GitHub Releases (`Dreftian/Foxtro`) con verificación automática silenciosa cada 6 horas y búsqueda manual en Ajustes.
+- Descarga de APK con barra de progreso, verificación SHA-256 e instalación directa desde la app (incluyendo gestión del permiso de instalación de apps desconocidas).
+- Token opcional de GitHub cifrado con Android Keystore para acceder a releases en repositorios privados.
+- Banner compacto y descartable en la pantalla de inicio cuando hay una nueva versión disponible.
+- Apartado visible de autoría (`Creado por: Dreftian`) en Ajustes.
+
+### Cambiado
+
+- Versión de aplicación actualizada a `1.0.1` (`versionCode = 2`).
+
 ## [1.0.0] - 2026-12-05
 
 ### Añadido

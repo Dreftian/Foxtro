@@ -68,6 +68,7 @@ import androidx.core.content.FileProvider
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ventario.lir.data.network.ConnectivityState
+import com.ventario.lir.data.update.GitHubUpdateService
 import com.ventario.lir.domain.UldItem
 import com.ventario.lir.ui.components.FoxtroBottomBar
 import com.ventario.lir.ui.components.FoxtroTab
@@ -193,6 +194,12 @@ private fun FoxtroApp(viewModel: VentarioViewModel) {
         }
     }
 
+    val unknownSourcesLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) {
+        viewModel.retryPendingApkInstallIfPermitted()
+    }
+
     fun launchCamera() {
         val granted = ContextCompat.checkSelfPermission(
             context,
@@ -217,6 +224,31 @@ private fun FoxtroApp(viewModel: VentarioViewModel) {
                     snackbarHostState.showSnackbar("Informe copiado para WhatsApp")
                 }
                 is VentarioEvent.SharePdf -> sharePdf(context, event.file)
+                is VentarioEvent.InstallApk -> {
+                    runCatching {
+                        context.startActivity(GitHubUpdateService.buildInstallIntent(context, event.file))
+                    }.onFailure {
+                        snackbarHostState.showSnackbar("No se pudo abrir el instalador de Android.")
+                    }
+                }
+                VentarioEvent.RequestUnknownSourcesPermission -> {
+                    runCatching {
+                        unknownSourcesLauncher.launch(
+                            GitHubUpdateService.buildUnknownSourcesSettingsIntent(context),
+                        )
+                    }.onFailure {
+                        snackbarHostState.showSnackbar(
+                            "Abre Ajustes del sistema y permite instalar apps desconocidas.",
+                        )
+                    }
+                }
+                is VentarioEvent.OpenUrl -> {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(event.url)))
+                    }.onFailure {
+                        snackbarHostState.showSnackbar("No se encontró un navegador para abrir el enlace.")
+                    }
+                }
                 VentarioEvent.Haptic -> haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             }
         }
@@ -289,6 +321,9 @@ private fun FoxtroApp(viewModel: VentarioViewModel) {
                     onSendText = { text -> viewModel.analyzeText(text) },
                     onEditPeaStand = viewModel::openPeaStandDialog,
                     onConsultAi = viewModel::consultAiForCurrentResult,
+                    onGoToUpdateSettings = { viewModel.selectTab(FoxtroTab.SETTINGS) },
+                    onUpdateNow = viewModel::downloadAndInstallUpdate,
+                    onDismissUpdateBanner = viewModel::dismissUpdateBanner,
                 )
 
                 FoxtroTab.HISTORY -> HistoryScreen(
@@ -316,6 +351,17 @@ private fun FoxtroApp(viewModel: VentarioViewModel) {
                     connectivity = state.connectivity,
                     historyCount = state.history.size,
                     versionName = BuildConfig.VERSION_NAME,
+                    versionCode = BuildConfig.VERSION_CODE,
+                    checkingUpdate = state.checkingUpdate,
+                    updateCheckResult = state.updateCheckResult,
+                    downloadingUpdate = state.downloadingUpdate,
+                    downloadProgress = state.downloadProgress,
+                    hasGitHubToken = state.hasGitHubToken,
+                    onCheckUpdates = { viewModel.checkForGitHubUpdates(manual = true) },
+                    onDownloadAndInstallUpdate = viewModel::downloadAndInstallUpdate,
+                    onSaveGitHubToken = viewModel::saveGitHubToken,
+                    onClearGitHubToken = viewModel::clearGitHubToken,
+                    onOpenGitHubReleases = viewModel::openGitHubReleases,
                     onAutoSaveChange = viewModel::setAutoSaveReports,
                     onConfirmDeleteChange = viewModel::setConfirmDelete,
                     onKeepScreenOnChange = viewModel::setKeepScreenOn,

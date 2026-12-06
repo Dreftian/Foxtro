@@ -26,6 +26,10 @@ import com.ventario.lir.data.prefs.AppPreferences
 import com.ventario.lir.data.prefs.FoxtroSettings
 import com.ventario.lir.data.prefs.FoxtroPoster
 import com.ventario.lir.data.prefs.FoxtroTextSize
+import com.ventario.lir.data.prefs.GitHubTokenStore
+import com.ventario.lir.data.update.GitHubUpdateService
+import com.ventario.lir.data.update.RELEASES_PAGE_URL
+import com.ventario.lir.data.update.UpdateCheckResult
 import com.ventario.lir.domain.InventoryConfig
 import com.ventario.lir.domain.LirParser
 import com.ventario.lir.domain.LoadCategory
@@ -53,6 +57,9 @@ sealed interface VentarioEvent {
     data class Message(val text: String) : VentarioEvent
     data class CopyToClipboard(val text: String) : VentarioEvent
     data class SharePdf(val file: File) : VentarioEvent
+    data class InstallApk(val file: File) : VentarioEvent
+    data object RequestUnknownSourcesPermission : VentarioEvent
+    data class OpenUrl(val url: String) : VentarioEvent
     data object Haptic : VentarioEvent
 }
 
@@ -82,6 +89,13 @@ data class VentarioUiState(
     val showPasteDialog: Boolean = false,
     val showPeaStandDialog: Boolean = false,
     val editingItem: UldItem? = null,
+    val checkingUpdate: Boolean = false,
+    val updateCheckResult: UpdateCheckResult? = null,
+    val updateBannerDismissed: Boolean = false,
+    val downloadingUpdate: Boolean = false,
+    val downloadProgress: Float = 0f,
+    val downloadedApkFile: File? = null,
+    val hasGitHubToken: Boolean = false,
 ) {
     val inventoryConfig: InventoryConfig
         get() = InventoryConfig(
@@ -107,6 +121,8 @@ class VentarioViewModel(application: Application) : AndroidViewModel(application
     private val preferences = AppPreferences(context)
     private var analysisJob: Job? = null
     private val aiKeyStore = AiKeyStore(context)
+    private val gitHubTokenStore = GitHubTokenStore(context)
+    private var pendingInstallApk: File? = null
 
     private val _state = MutableStateFlow(VentarioUiState())
     val state: StateFlow<VentarioUiState> = _state.asStateFlow()
@@ -148,7 +164,13 @@ class VentarioViewModel(application: Application) : AndroidViewModel(application
                 _state.update { it.copy(connectivity = connectivity) }
                 if (connectivity.isOnline) {
                     autoDetectMissingModels()
+                    autoCheckUpdatesIfNeeded()
                 }
+            }
+        }
+        viewModelScope.launch {
+            gitHubTokenStore.hasToken.collect { hasToken ->
+                _state.update { it.copy(hasGitHubToken = hasToken) }
             }
         }
         viewModelScope.launch {
@@ -427,6 +449,189 @@ class VentarioViewModel(application: Application) : AndroidViewModel(application
     fun resetSettings() {
         preferences.reset()
         _events.tryEmit(VentarioEvent.Message("Preferencias restablecidas"))
+    }
+
+    private fun autoCheckUpdatesIfNeeded() {
+        val snapshot = _state.value
+        val elapsed = System.currentTimeMillis() - preferences.lastUpdateCheckEpochMs
+        if (!snapshot.checkingUpdate &&
+            snapshot.updateCheckResult == null &&
+            elapsed >= AUTO_UPDATE_CHECK_INTERVAL_MS
+        ) {
+            checkForGitHubUpdates(manual = false)
+        }
+    }
+
+    fun checkForGitHubUpdates(manual: Boolean = true) {
+        if (_state.value.checkingUpdate) return
+        if (manual && !_state.value.connectivity.isOnline) {
+            val offlineMessage = "Sin conexión a internet para buscar actualizaciones."
+            _state.update { current ->
+                if (current.updateCheckResult !is UpdateCheckResult.UpdateAvailable) {
+                    current.copy(updateCheckResult = UpdateCheckResult.Error(offlineMessage))
+                } else {
+                    current
+                }
+            }
+            _events.tryEmit(VentarioEvent.Message(offlineMessage))
+            return
+        }
+
+        _state.update { it.copy(checkingUpdate = true) }
+        viewModelScope.launch {
+            val token = withContext(Dispatchers.IO) { gitHubTokenStore.getToken() }
+            val result = GitHubUpdateService.checkForUpdates(
+                currentVersion = BuildConfig.VERSION_NAME,
+                token = token,
+            )
+            preferences.markUpdateChecked()
+
+            _state.update { current ->
+                val nextResult = when {
+                    manual -> result
+                    result is UpdateCheckResult.UpdateAvailable -> result
+                    else -> current.updateCheckResult
+                }
+                val resetDismissed = result is UpdateCheckResult.UpdateAvailable
+                current.copy(
+                    checkingUpdate = false,
+                    updateCheckResult = nextResult,
+                    updateBannerDismissed = if (resetDismissed) false else current.updateBannerDismissed,
+                )
+            }
+
+            if (manual) {
+                val message = when (result) {
+                    is UpdateCheckResult.UpdateAvailable ->
+                        "Nueva versión ${result.release.tagName} disponible"
+                    is UpdateCheckResult.UpToDate ->
+                        "Tu app está actualizada (${result.latestTag})"
+                    is UpdateCheckResult.Error ->
+                        result.message
+                }
+                _events.emit(VentarioEvent.Message(message))
+            }
+        }
+    }
+
+    fun downloadAndInstallUpdate() {
+        if (_state.value.downloadingUpdate) return
+        val release = (_state.value.updateCheckResult as? UpdateCheckResult.UpdateAvailable)?.release
+            ?: return
+        if (!_state.value.connectivity.isOnline) {
+            _events.tryEmit(VentarioEvent.Message("Sin conexión a internet para descargar el APK."))
+            return
+        }
+
+        _state.update {
+            it.copy(
+                downloadingUpdate = true,
+                downloadProgress = 0f,
+                downloadedApkFile = null,
+            )
+        }
+
+        viewModelScope.launch {
+            val token = withContext(Dispatchers.IO) { gitHubTokenStore.getToken() }
+            val downloadResult = GitHubUpdateService.downloadApk(
+                context = context,
+                release = release,
+                token = token,
+            ) { progress ->
+                _state.update { it.copy(downloadProgress = progress) }
+            }
+
+            downloadResult.fold(
+                onSuccess = { file ->
+                    _state.update {
+                        it.copy(
+                            downloadingUpdate = false,
+                            downloadProgress = 1f,
+                            downloadedApkFile = file,
+                        )
+                    }
+                    if (GitHubUpdateService.canInstallUnknownApps(context)) {
+                        pendingInstallApk = null
+                        _events.emit(VentarioEvent.InstallApk(file))
+                    } else {
+                        pendingInstallApk = file
+                        _events.emit(
+                            VentarioEvent.Message(
+                                "Permite \"Instalar apps desconocidas\" para Foxtro para continuar.",
+                            ),
+                        )
+                        _events.emit(VentarioEvent.RequestUnknownSourcesPermission)
+                    }
+                },
+                onFailure = { error ->
+                    _state.update {
+                        it.copy(
+                            downloadingUpdate = false,
+                            downloadProgress = 0f,
+                        )
+                    }
+                    _events.emit(
+                        VentarioEvent.Message(
+                            error.message ?: "No se pudo descargar el APK de actualización.",
+                        ),
+                    )
+                },
+            )
+        }
+    }
+
+    fun retryPendingApkInstallIfPermitted() {
+        val file = pendingInstallApk ?: _state.value.downloadedApkFile ?: return
+        if (!file.exists()) {
+            pendingInstallApk = null
+            _events.tryEmit(
+                VentarioEvent.Message("El APK descargado ya no existe. Descárgalo nuevamente."),
+            )
+            return
+        }
+        if (GitHubUpdateService.canInstallUnknownApps(context)) {
+            pendingInstallApk = null
+            _events.tryEmit(VentarioEvent.InstallApk(file))
+        } else {
+            _events.tryEmit(
+                VentarioEvent.Message(
+                    "Permiso para instalar apps desconocidas no concedido.",
+                ),
+            )
+        }
+    }
+
+    fun dismissUpdateBanner() {
+        _state.update { it.copy(updateBannerDismissed = true) }
+    }
+
+    fun saveGitHubToken(rawToken: String) {
+        val clean = rawToken.trim()
+        if (clean.isEmpty()) {
+            _events.tryEmit(VentarioEvent.Message("Ingresa un token de GitHub válido."))
+            return
+        }
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                gitHubTokenStore.saveToken(clean)
+            }
+            _events.emit(VentarioEvent.Message("Token de GitHub guardado de forma cifrada"))
+            checkForGitHubUpdates(manual = true)
+        }
+    }
+
+    fun clearGitHubToken() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                gitHubTokenStore.clearToken()
+            }
+            _state.update { it.copy(updateCheckResult = null) }
+            _events.emit(VentarioEvent.Message("Token de GitHub eliminado"))
+        }
+    }
+
+    fun openGitHubReleases() {
+        _events.tryEmit(VentarioEvent.OpenUrl(RELEASES_PAGE_URL))
     }
 
     fun dismissCategorySheet() {
@@ -862,5 +1067,9 @@ class VentarioViewModel(application: Application) : AndroidViewModel(application
         super.onCleared()
         connectivityObserver.close()
         ocrEngine.close()
+    }
+
+    private companion object {
+        const val AUTO_UPDATE_CHECK_INTERVAL_MS = 6 * 3600_000L
     }
 }
