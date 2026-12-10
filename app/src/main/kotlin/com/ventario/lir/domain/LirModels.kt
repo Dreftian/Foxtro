@@ -199,6 +199,8 @@ data class UldItem(
     val isTransfer: Boolean = false,
     val isMail: Boolean = false,
     val isManual: Boolean = false,
+    /** Pallet-equivalent units carried by this item; FULL DPL counts as 2 on one large dolly. */
+    val palletUnits: Int = 1,
     val specialCodes: List<String> = emptyList(),
     val rawLine: String = "",
     val notes: String? = null,
@@ -250,6 +252,7 @@ data class GseRequirementReport(
     val palletDolliesStandardRequired: Int = 0,
     val palletDolliesForNarrowPallets: Int = 0,
     val palletDolliesForFullPallets: Int = 0,
+    val fullDoublePalletCount: Int = 0,
     val palletDolliesStandardFallback: Int = 0,
     val hasOddAkeCargo: Boolean = false,
     val oddAkeCargoItem: UldItem? = null,

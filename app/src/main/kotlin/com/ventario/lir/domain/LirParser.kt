@@ -11,9 +11,13 @@ object LirParser {
     private val whitespaceRegex = Regex("""\s+""")
     private val unicodeDashRegex = Regex("""[–—−]""")
     private val cpmPositionBoundaryRegex = Regex("""-(?=\d{1,2}[A-Z]?[/.])""")
-    private val cpmInlineSpacePositionRegex = Regex("""\s+(?=\d{1,2}[LRP]?/(?:AKE|AKY|AKH|AKN|RKN|PMC|PAG|PLA|P1P|P6P|PAJ|N\b|NIL\b))""")
-    private val cpmStartsWithPosRegex = Regex("""^\d{1,2}[A-Z]?/(?:AKE|AKY|AKH|AKN|RKN|PMC|PAG|PLA|P1P|P6P|PAJ|LIM|N\b)|^\d{1,2}[A-Z]?\.NIL\b""")
+    private val cpmInlineSpacePositionRegex = Regex("""\s+(?=\d{1,2}[LRP]?/(?:AKE|AKY|AKH|AKN|RKN|PMC|PAG|PLA|P1P|P6P|PAJ|FULL\b|DPL\b|N\b|NIL\b))""")
+    private val cpmStartsWithPosRegex = Regex("""^\d{1,2}[A-Z]?/(?:AKE|AKY|AKH|AKN|RKN|PMC|PAG|PLA|P1P|P6P|PAJ|FULL\b|DPL\b|LIM|N\b)|^\d{1,2}[A-Z]?\.NIL\b""")
     private val cpmStopSectionRegex = Regex("""^(?:SI\b|LDM\b|SERVICE\s+WEIGHT|CHECKED\s+BAGGAGE|[A-Z]{3}-[A-Z]{3}\b)""")
+    private val fullDplRegex = Regex(
+        """\b(?:FULL\s*[-/. ]?\s*DPL|DPL\s*[-/. ]?\s*FULL|2\s*[-/. ]?\s*DPL|DPL\s*[-/. ]?\s*2)\b""",
+        RegexOption.IGNORE_CASE,
+    )
 
     private val bulkPositions = setOf("5", "50", "51", "52")
     private val baggageHeadRegex = Regex("""^(B|BB|BB0|BBO|BC|BF|BF0|BFO|BF1|BT|BT0|BT2|BY|BY0|BY1)$""")
@@ -219,6 +223,12 @@ object LirParser {
         val position = posMatch.groupValues[1].uppercase()
         val body = posMatch.groupValues[2].trim()
         val bodyUpper = body.uppercase()
+        val isFullDoublePallet = fullDplRegex.containsMatchIn(body)
+        val normalizedBody = if (isFullDoublePallet) {
+            fullDplRegex.replace(body, " ").trim().trim('/')
+        } else {
+            body
+        }
 
         val id = "cpm_${index}_$position"
 
@@ -239,11 +249,16 @@ object LirParser {
             )
         }
 
-        val tokens = body.split('/').map { it.trim() }.filter { it.isNotEmpty() }
-        if (tokens.isEmpty()) return null
+        val tokens = normalizedBody.split('/').map { it.trim() }.filter { it.isNotEmpty() }
+        if (tokens.isEmpty() && !isFullDoublePallet) return null
 
-        val isBulk = position in bulkPositions ||
-            (tokens[0].length == 3 && tokens[0].all { it.isLetter() } && UldType.fromPrefix(tokens[0]) == null)
+        val isBulk = !isFullDoublePallet && (
+            position in bulkPositions ||
+                (tokens.isNotEmpty() &&
+                    tokens[0].length == 3 &&
+                    tokens[0].all { it.isLetter() } &&
+                    UldType.fromPrefix(tokens[0]) == null)
+            )
 
         val uldSerial: String
         val uldType: UldType
@@ -256,6 +271,30 @@ object LirParser {
                 tokens.drop(1)
             } else {
                 tokens
+            }
+        } else if (isFullDoublePallet) {
+            // KLM / Air France: FULL DPL (or 2DPL) equals two complete pallets
+            // travelling together on one large dolly. Count one standard dolly.
+            val declaredSerial = tokens.firstOrNull { token ->
+                token.length >= 3 && UldType.fromPrefix(token.take(3)) != null
+            }
+            val declaredType = declaredSerial?.let { UldType.fromPrefix(it.take(3)) }
+            uldSerial = declaredSerial?.uppercase() ?: "FULL DPL"
+            uldType = declaredType?.takeIf { it.isLargePallet } ?: UldType.OTHER_PALLET
+            val afterSerial = if (declaredSerial != null) {
+                tokens.drop(tokens.indexOf(declaredSerial) + 1)
+            } else {
+                tokens
+            }
+            payloadTokens = if (
+                afterSerial.isNotEmpty() &&
+                afterSerial[0].length == 3 &&
+                afterSerial[0].all { it.isLetter() } &&
+                !isCategoryToken(afterSerial[0])
+            ) {
+                afterSerial.drop(1)
+            } else {
+                afterSerial
             }
         } else {
             uldSerial = tokens[0].uppercase()
@@ -274,7 +313,9 @@ object LirParser {
             }
         }
 
-        val specialCodes = mutableListOf<String>()
+        val specialCodes = mutableListOf<String>().apply {
+            if (isFullDoublePallet) add("FULL DPL")
+        }
         var totalWeight = 0
         var hasWeight = false
         var hasCargo = false
@@ -411,6 +452,7 @@ object LirParser {
             isPriority = isPriority,
             isTransfer = isTransfer,
             isMail = category == LoadCategory.MAIL || specialCodes.any { it.contains("MAIL", ignoreCase = true) },
+            palletUnits = if (isFullDoublePallet) 2 else 1,
             specialCodes = specialCodes.distinct(),
             rawLine = rawLine,
             notes = if (confidence < 1.0f) "Serial parcial por reflejo/OCR" else null,

@@ -288,6 +288,7 @@ object AiLirPromptBuilder {
             - PMC/PAG completos: 1 porta-palets estándar por cada uno.
             - PLA: 1 porta-palets con todos los seguros por cada media paleta.
             - AKE/AKY de carga: 2 contenedores por porta-palets con seguros; si es impar, el suelto ocupa 1 full-lock propio.
+            - KLM/Air France FULL DPL o 2DPL: equivale a 2 pallets completos y se transporta en 1 dolly grande (1 porta-palets estándar), nunca 2.
             - AKE/AKY de equipaje, conexión o correo: 1 dolly por contenedor.
             - Bulk: 1 carreta si es solo equipaje; 2 si mezcla equipaje con carga o correo.
             - C, C. y C.<SHC> significan carga; nunca dolly.

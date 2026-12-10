@@ -15,6 +15,7 @@ import com.ventario.lir.data.ai.AiModelCatalogService
 import com.ventario.lir.data.export.PeaReportExporter
 import com.ventario.lir.data.local.EquipmentInventoryEntity
 import com.ventario.lir.data.local.PeaReportEntity
+import com.ventario.lir.data.local.PjDutyEntity
 import com.ventario.lir.data.local.VentarioDatabase
 import com.ventario.lir.data.network.ConnectivityObserver
 import com.ventario.lir.data.network.ConnectivityState
@@ -30,10 +31,15 @@ import com.ventario.lir.data.prefs.GitHubTokenStore
 import com.ventario.lir.data.update.GitHubUpdateService
 import com.ventario.lir.data.update.RELEASES_PAGE_URL
 import com.ventario.lir.data.update.UpdateCheckResult
+import com.ventario.lir.domain.Airline
 import com.ventario.lir.domain.InventoryConfig
 import com.ventario.lir.domain.LirParser
 import com.ventario.lir.domain.LoadCategory
 import com.ventario.lir.domain.ParsedLirResult
+import com.ventario.lir.domain.PjCodigo
+import com.ventario.lir.domain.PjErrands
+import com.ventario.lir.domain.PjRoster
+import com.ventario.lir.domain.PjWorkArea
 import com.ventario.lir.domain.SampleLirs
 import com.ventario.lir.domain.UldItem
 import com.ventario.lir.ui.components.FoxtroTab
@@ -41,16 +47,21 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.time.LocalDate
 
 /** One-shot UI effects that require an Activity (clipboard, share sheet, snackbar). */
 sealed interface VentarioEvent {
@@ -68,6 +79,9 @@ data class VentarioUiState(
     val selectedTab: FoxtroTab = FoxtroTab.ANALYZER,
     val result: ParsedLirResult? = null,
     val history: List<PeaReportEntity> = emptyList(),
+    val pjDate: String = LocalDate.now().toString(),
+    val pjToday: String = LocalDate.now().toString(),
+    val pjDuties: Map<String, PjDutyEntity> = emptyMap(),
     val inventory: EquipmentInventoryEntity = EquipmentInventoryEntity(),
     val settings: FoxtroSettings = FoxtroSettings(),
     val aiKeys: Map<AiProvider, String?> = emptyMap(),
@@ -115,6 +129,7 @@ class VentarioViewModel(application: Application) : AndroidViewModel(application
 
     private val context = application.applicationContext
     private val dao = VentarioDatabase.getInstance(context).peaReportDao()
+    private val pjDao = VentarioDatabase.getInstance(context).pjDutyDao()
     private val connectivityObserver = ConnectivityObserver(context)
     private val ocrEngine = OfflineOcrEngine()
     private val pdfExtractor = OfflinePdfExtractor(ocrEngine)
@@ -123,6 +138,7 @@ class VentarioViewModel(application: Application) : AndroidViewModel(application
     private val aiKeyStore = AiKeyStore(context)
     private val gitHubTokenStore = GitHubTokenStore(context)
     private var pendingInstallApk: File? = null
+    private val pjSaveJobs = mutableMapOf<String, Job>()
 
     private val _state = MutableStateFlow(VentarioUiState())
     val state: StateFlow<VentarioUiState> = _state.asStateFlow()
@@ -160,6 +176,24 @@ class VentarioViewModel(application: Application) : AndroidViewModel(application
             }
         }
         viewModelScope.launch {
+            _state
+                .map { it.pjDate }
+                .distinctUntilChanged()
+                .collectLatest { date ->
+                    pjDao.observeDutiesForDate(date).collect { duties ->
+                        _state.update { current ->
+                            if (current.pjDate == date) {
+                                current.copy(pjDuties = duties.associateBy { it.memberId })
+                            } else {
+                                current
+                            }
+                        }
+                        // Catch up on an automatic código that expired while the app was closed.
+                        if (date == _state.value.pjToday) completeExpiredPjCodigos()
+                    }
+                }
+        }
+        viewModelScope.launch {
             connectivityObserver.state.collect { connectivity ->
                 _state.update { it.copy(connectivity = connectivity) }
                 if (connectivity.isOnline) {
@@ -171,6 +205,12 @@ class VentarioViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             gitHubTokenStore.hasToken.collect { hasToken ->
                 _state.update { it.copy(hasGitHubToken = hasToken) }
+            }
+        }
+        viewModelScope.launch {
+            while (true) {
+                delay(PJ_CODIGO_TICK_MS)
+                completeExpiredPjCodigos()
             }
         }
         viewModelScope.launch {
@@ -210,7 +250,173 @@ class VentarioViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun selectTab(tab: FoxtroTab) {
-        _state.update { it.copy(selectedTab = tab) }
+        val today = LocalDate.now().toString()
+        _state.update { current ->
+            val nextDate = if (tab == FoxtroTab.PJ && current.pjDate == current.pjToday) {
+                today
+            } else {
+                current.pjDate
+            }
+            current.copy(
+                selectedTab = tab,
+                pjDate = nextDate,
+                pjToday = today,
+                pjDuties = if (nextDate != current.pjDate) emptyMap() else current.pjDuties,
+            )
+        }
+    }
+
+    fun changePjDate(offsetDays: Long) {
+        _state.update { current ->
+            val nextDate = runCatching {
+                LocalDate.parse(current.pjDate).plusDays(offsetDays).toString()
+            }.getOrElse { LocalDate.now().toString() }
+            current.copy(pjDate = nextDate, pjDuties = emptyMap())
+        }
+    }
+
+    fun goToTodayPj() {
+        val today = LocalDate.now().toString()
+        _state.update { current ->
+            current.copy(
+                pjDate = today,
+                pjToday = today,
+                pjDuties = if (current.pjDate != today) emptyMap() else current.pjDuties,
+            )
+        }
+    }
+
+    fun togglePjPresence(memberId: String) {
+        val willBePresent = _state.value.pjDuties[memberId]?.present != true
+        val member = PjRoster.memberById(memberId) ?: return
+        val isLiveDay = _state.value.pjDate == _state.value.pjToday
+        updatePjDuty(memberId, immediate = true) { duty ->
+            val present = !duty.present
+            val now = System.currentTimeMillis()
+            duty.copy(
+                present = present,
+                checkInEpochMs = if (present) now else null,
+                codigoStartEpochMs = when {
+                    !present -> null
+                    duty.codigoStartEpochMs != null -> duty.codigoStartEpochMs
+                    isLiveDay && member.shift.autoCodigo -> now
+                    else -> null
+                },
+            )
+        }
+        if (willBePresent && _state.value.settings.hapticFeedback) {
+            _events.tryEmit(VentarioEvent.Haptic)
+        }
+    }
+
+    /**
+     * Manual código toggle. For the 13:00–22:00 shift it also auto-starts on check-in,
+     * but the operator can still stop or restart it here.
+     */
+    fun togglePjCodigo(memberId: String) {
+        // Código only makes sense once the crew member has checked in.
+        if (_state.value.pjDuties[memberId]?.present != true) return
+        updatePjDuty(memberId, immediate = true) { duty ->
+            if (duty.codigoStartEpochMs != null) {
+                duty.copy(codigoStartEpochMs = null)
+            } else {
+                duty.copy(codigoStartEpochMs = System.currentTimeMillis())
+            }
+        }
+    }
+
+    /**
+     * When an automatic código reaches one hour, send the crew member back to PEA
+     * if no other area was assigned manually. Runs only for today's live record.
+     */
+    private fun completeExpiredPjCodigos() {
+        val state = _state.value
+        if (state.pjDate != state.pjToday) return
+        val now = System.currentTimeMillis()
+        state.pjDuties.values.forEach { duty ->
+            val member = PjRoster.memberById(duty.memberId) ?: return@forEach
+            if (!duty.present || !member.shift.autoCodigo) return@forEach
+            if (duty.workArea.isNotEmpty()) return@forEach
+            if (!PjCodigo.isFinished(duty.codigoStartEpochMs, now)) return@forEach
+            updatePjDuty(duty.memberId, immediate = true) { current ->
+                current.copy(workArea = PjWorkArea.PEA.name)
+            }
+        }
+    }
+
+    fun setPjAirline(memberId: String, airline: Airline?) {
+        updatePjDuty(memberId, immediate = true) { duty ->
+            duty.copy(
+                airlineCode = airline
+                    ?.takeIf { it != Airline.UNKNOWN }
+                    ?.name
+                    .orEmpty(),
+            )
+        }
+    }
+
+    fun setPjFlightNumber(memberId: String, flightNumber: String) {
+        updatePjDuty(memberId) { duty ->
+            duty.copy(flightNumber = flightNumber.trim().take(12))
+        }
+    }
+
+    fun setPjWorkArea(memberId: String, area: PjWorkArea?) {
+        updatePjDuty(memberId, immediate = true) { duty ->
+            duty.copy(workArea = area?.name.orEmpty())
+        }
+    }
+
+    fun togglePjErrand(memberId: String, errand: String) {
+        updatePjDuty(memberId, immediate = true) { duty ->
+            val selected = PjErrands.decode(duty.errandTags)
+            val next = if (errand in selected) selected - errand else selected + errand
+            duty.copy(errandTags = PjErrands.encode(next))
+        }
+    }
+
+    fun setPjNotes(memberId: String, notes: String) {
+        updatePjDuty(memberId) { duty ->
+            duty.copy(notes = notes.take(PJ_MAX_NOTES_LENGTH))
+        }
+    }
+
+    private fun updatePjDuty(
+        memberId: String,
+        immediate: Boolean = false,
+        transform: (PjDutyEntity) -> PjDutyEntity,
+    ) {
+        if (PjRoster.memberById(memberId) == null) return
+        val date = _state.value.pjDate
+        val current = _state.value.pjDuties[memberId]
+            ?: PjDutyEntity(memberId = memberId, dutyDate = date)
+        val updated = transform(current).copy(
+            memberId = memberId,
+            dutyDate = date,
+            updatedAtEpochMs = System.currentTimeMillis(),
+        )
+        _state.update { state ->
+            if (state.pjDate == date) {
+                state.copy(pjDuties = state.pjDuties + (memberId to updated))
+            } else {
+                state
+            }
+        }
+
+        val jobKey = "$date|$memberId"
+        pjSaveJobs.remove(jobKey)?.cancel()
+        pjSaveJobs[jobKey] = viewModelScope.launch {
+            try {
+                if (!immediate) delay(PJ_SAVE_DEBOUNCE_MS)
+                pjDao.upsertDuty(updated)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                _events.emit(VentarioEvent.Message("No se pudo guardar el registro PJ."))
+            } finally {
+                pjSaveJobs.remove(jobKey)
+            }
+        }
     }
 
     fun openPasteDialog() {
@@ -1071,5 +1277,8 @@ class VentarioViewModel(application: Application) : AndroidViewModel(application
 
     private companion object {
         const val AUTO_UPDATE_CHECK_INTERVAL_MS = 6 * 3600_000L
+        const val PJ_SAVE_DEBOUNCE_MS = 350L
+        const val PJ_MAX_NOTES_LENGTH = 400
+        const val PJ_CODIGO_TICK_MS = 30_000L
     }
 }

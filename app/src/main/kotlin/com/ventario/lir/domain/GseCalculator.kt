@@ -45,14 +45,17 @@ object GseCalculator {
         val emptyContainers = ld3Items.filter { it.category == LoadCategory.EMPTY_ULD }
         val emptyUldCount = activeItems.count { it.category == LoadCategory.EMPTY_ULD }
 
-        val largePalletCount = largePallets.size
+        val fullDoublePalletItems = largePallets.filter { it.palletUnits > 1 }
+        val fullDoublePalletCount = fullDoublePalletItems.size
+        val largePalletCount = largePallets.sumOf { it.palletUnits }
         val fullPalletCount = fullSizePallets.size
         val narrowPalletCount = narrowPallets.size
         val akeCargoCount = akeCargoItems.size
 
         // Talma / LAP practice: full PMC/PAG pallets ride on standard dollies; PLA half-pallets
         // and pairs of AKE/AKY cargo containers need the full-lock dolly.
-        val palletDolliesForPallets = largePalletCount
+        // A KLM/AF FULL DPL item is two pallet units but still one large dolly.
+        val palletDolliesForPallets = largePallets.size
         val palletDolliesForAkeCargo = (akeCargoCount + 1) / 2
         val palletDolliesForNarrowPallets = narrowPalletCount
         val palletDolliesForFullPallets = fullPalletCount
@@ -165,6 +168,19 @@ object GseCalculator {
                 title = "AKE de carga impar",
                 message = "AKE de carga impar: queda 1 AKE de carga suelto (${oddAkeCargoItem.position}/${oddAkeCargoItem.uldSerial}) que ocupa 1 Porta Palet con todos los seguros propio (1/2 ocupado).",
                 relatedPositions = listOf(oddAkeCargoItem.position),
+            )
+        }
+
+        // 2b. FULL DPL: two complete pallets on a single large dolly
+        if (fullDoublePalletCount > 0) {
+            val labels = fullDoublePalletItems.joinToString(", ") { "${it.position}/${it.uldSerial}" }
+            alerts += GseAlert(
+                severity = AlertSeverity.INFO,
+                title = "FULL DPL · dolly grande",
+                message = "$fullDoublePalletCount posición(es) FULL DPL de KLM/Air France ($labels): " +
+                    "cada una equivale a 2 pallets completos y se traslada en 1 dolly grande " +
+                    "(1 Porta Palet estándar). No sumes un segundo porta-palet.",
+                relatedPositions = fullDoublePalletItems.map { it.position },
             )
         }
 
@@ -349,6 +365,9 @@ object GseCalculator {
             if (bulkCartsRecommended > bulkCartsRequired) {
                 append(" (2.ª recomendada si hay segregación)")
             }
+            if (fullDoublePalletCount > 0) {
+                append(" · FULL DPL: $fullDoublePalletCount (2 pallets c/u en 1 dolly grande)")
+            }
         }
 
         return GseRequirementReport(
@@ -358,6 +377,7 @@ object GseCalculator {
             palletDolliesStandardRequired = palletDolliesStandardRequired,
             palletDolliesForNarrowPallets = palletDolliesForNarrowPallets,
             palletDolliesForFullPallets = palletDolliesForFullPallets,
+            fullDoublePalletCount = fullDoublePalletCount,
             palletDolliesStandardFallback = standardFallback,
             hasOddAkeCargo = hasOddAkeCargo,
             oddAkeCargoItem = oddAkeCargoItem,

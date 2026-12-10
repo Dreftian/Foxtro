@@ -30,7 +30,7 @@ Las 4 categorías de equipo que Ventario calcula para el posicionamiento en PEA 
 | Código interno | Nombre operativo en rampa (ES) | Uso asignado | Referencia física (archivos subidos) |
 | :--- | :--- | :--- | :--- |
 | `PALLET_DOLLY_FULL_LOCKS` | **Porta Palets con TODOS los seguros** | 1) **Medias paletas `PLA`** (60.4"×125"): por su ancho no entran dos en un mismo porta-palet; cada PLA requiere 1 full-lock para fijarla lateralmente.<br>2) **Pares de contenedores `AKE`/`AKY` de carga** (`2 AKE/AKY carga = 1 Porta Palet con todos los seguros`). Si es impar, `ceil(N / 2)` y se emite alerta por el AKE suelto.<br>**No** se usa para `PMC`/`PAG` completos. | `media_1796422288925_84f4e8ef.png` (galvanizado/plateado con rodillos y **seguros amarillos centrales y laterales abatibles**) y `media_1796422352888_59d8f89c.jpg` (azul con rodillos, topes perimetrales y **seguros rojos centrales abatibles**). |
-| `PALLET_DOLLY_STANDARD` | **Porta Palets estándar (sin todos los seguros)** | Plataforma de rodillos con topes en extremos para un pallet completo (`PMC`/`PAG`), **sin seguros intermedios/centrales funcionales**.<br>- **Base para todos los `PMC`/`PAG` completos:** 1 pallet = 1 porta-palet estándar.<br>- **Prohibido** para `AKE`/`AKY` de carga y para `PLA` (riesgo de desplazamiento o caída en plataforma LAP). | Similar a porta palet de rodillos sin juego completo de seguros centrales/intermedios. |
+| `PALLET_DOLLY_STANDARD` | **Porta Palets estándar (sin todos los seguros)** | Plataforma de rodillos con topes en extremos para un pallet completo (`PMC`/`PAG`), **sin seguros intermedios/centrales funcionales**.<br>- **Base para todos los `PMC`/`PAG` completos:** 1 pallet = 1 porta-palet estándar.<br>- **KLM/AF `FULL DPL` / `2DPL`:** equivale a **2 pallets completos** y se transporta en **1 dolly grande** = **1 porta-palet estándar**; no sumar un segundo equipo.<br>- **Prohibido** para `AKE`/`AKY` de carga y para `PLA` (riesgo de desplazamiento o caída en plataforma LAP). | Similar a porta palet de rodillos sin juego completo de seguros centrales/intermedios. |
 | `CONTAINER_DOLLY` | **Dollys para maletas / contenedores** | **1 Dolly por cada `AKE`/`AKY`** que transporte:<br>- Equipaje (`B`, `BB`, `BF`, `BT`, `BY`, `BB0`/`BBO`, `BF0`/`BFO`, `BF1`, `BT0`, `BT2`, `BY0`, `BY1`, `LCL`, `PRIO LCL`)<br>- Conexiones / Transfer (`XFR`, `BT`)<br>- **Correo en contenedor (`M`, `POSTALES`, `MAIL`)**: el correo en AKE/AKY **sí se cuenta en Dollys** con badge `MAIL / POSTALES` y opción de asignar dolly dedicado de correo. | Dolly portacontenedor giratorio para base LD3 (`AKE`/`AKY`). |
 | `BULK_CART` | **Carretas para el Bulk** | Equipaje suelto, coches de bebé (`STROLLER`), sillas de ruedas (`WCHR`, `WCMP`), correo bulk (`INM MAIL`), documentos (`DOC`), `GB` (por confirmar), transfer bulk (`BT`/`INT`) y carga suelta (`C`/`CX`/`BLK`) en compartimientos **`5` / `50` / `51` / `52`**, **excluyendo `NIL`**. | Carreta de equipaje/carga bulk con barandas laterales y lona/freno de barra. |
 
@@ -47,6 +47,8 @@ Las 4 categorías de equipo que Ventario calcula para el posicionamiento en PEA 
   `AKE`, `AKY`, `AKH`, `AKN`, `AKP`, `AKW`, `AVE`, `DPE`, `DQF`, `RKN` (nota: `RKN` refrigerado puede requerir alerta especial, pero a efectos de huella LD3 ocupa 1 posición de medio ancho).
 - **Compartimientos Bulk (no ULD):**
   Posiciones `5`, `50`, `51`, `52`, o sección explícita `BLK`. Si su contenido es `NIL` o vacío (`-51.NIL`), **NO** genera carreta (`0`).
+- **Posición doble KLM/AF (`FULL DPL`, `2DPL`, `DPL FULL`):**
+  Una sola posición equivale a **2 pallets completos** (`palletUnits = 2`) y se traslada en **1 dolly grande**. Para GSE cuenta como **1 `PALLET_DOLLY_STANDARD`**, no como 2. El sistema emite una alerta informativa `FULL DPL · dolly grande` con la posición.
 
 ### 3.2 Reglas de Carga (`CARGO`) vs Equipaje (`BAGGAGE`) vs Correo (`MAIL`) vs Vacío (`EMPTY`/`NIL`)
 
@@ -67,7 +69,7 @@ Las 4 categorías de equipo que Ventario calcula para el posicionamiento en PEA 
 - Sea `P_pla = cantidad de medias paletas PLA`.
 - Sea `A_c = cantidad de AKE/AKY clasificados como CARGO`.
 - **Fórmula exacta:**
-  - `portaPaletsEstandar = P_full` (1 por pallet completo)
+  - `portaPaletsEstandar = P_full` (1 por pallet completo; `FULL DPL`/`2DPL` = 2 pallets equivalentes pero **1** dolly grande)
   - `portaPaletsFullLock = P_pla + ceil(A_c / 2.0) = P_pla + (A_c + 1) / 2` (división entera)
   - **`totalPortaPalets = P_full + P_pla + (A_c + 1) / 2`**
   - **`tieneAkeCargaImpar = (A_c % 2 == 1)`**
@@ -122,6 +124,7 @@ Las 4 categorías de equipo que Ventario calcula para el posicionamiento en PEA 
 | :--- | :--- | :--- | :--- |
 | `C` | General Cargo (también `C.` y `C.<SHC>`, ej. `C.CRT.PIL`) | `CARGO` | `CARGA` |
 | `CX` | Cargo Express / Transfer Cargo (no vacío; verificado en `FRE 2049` de AF500) | `CARGO` | `CARGA (CX)` |
+| `FULL DPL` / `2DPL` | Posición doble KLM/AF: 2 pallets completos equivalentes | `CARGO` o `BAGGAGE` según su código | `FULL DPL · 1 dolly grande` |
 | `M` | Mail (Correo postal en ULD) | `MAIL` (en Dolly si es AKE) | `MAIL / POSTALES` |
 | `B` / `BB` / `BB0` / `BBO` | Equipaje local AF/KL. El sufijo es un subtipo Altéa, **no una cantidad** | `BAGGAGE` | `EQUIPAJE` |
 | `BC` | Equipaje Business AF/KL | `BAGGAGE` | `BC` |

@@ -32,6 +32,38 @@ class LirParserReferenceFlightsTest {
     }
 
     @Test
+    fun fullDpl_countsTwoPalletsButOneLargeDolly() {
+        val raw = """
+            CPM
+            KL743/02.PHBVP
+            -21P/PMC22237KL/LIM/760/C
+            -22P/FULL DPL/LIM/1805/C
+            -23P/2DPL/LIM/900/C
+            -51.NIL
+        """.trimIndent()
+
+        val result = LirParser.parse(raw)
+        val report = result.gseReport
+        val fullDpl = result.items.first { it.position == "22P" }
+        val twoDpl = result.items.first { it.position == "23P" }
+
+        assertThat(fullDpl.uldType).isEqualTo(UldType.OTHER_PALLET)
+        assertThat(fullDpl.category).isEqualTo(LoadCategory.CARGO)
+        assertThat(fullDpl.palletUnits).isEqualTo(2)
+        assertThat(twoDpl.palletUnits).isEqualTo(2)
+        assertThat(report.fullDoublePalletCount).isEqualTo(2)
+        assertThat(report.largePalletCount).isEqualTo(5)
+        assertThat(report.palletDolliesStandardRequired).isEqualTo(3)
+        assertThat(report.palletDolliesFullLocksRequired).isEqualTo(0)
+        assertThat(report.totalPalletDollies).isEqualTo(3)
+        assertThat(report.alerts.any {
+            it.title.contains("FULL DPL", ignoreCase = true) &&
+                it.message.contains("dolly grande", ignoreCase = true)
+        }).isTrue()
+        assertThat(report.summaryLine).contains("dolly grande")
+    }
+
+    @Test
     fun kl743_cpmLdm_splitsEightStandardAndThreeFullLockPalletDollies() {
         val result = LirParser.parse(SampleLirs.KL743_RAW)
 

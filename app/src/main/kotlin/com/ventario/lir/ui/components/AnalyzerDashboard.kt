@@ -315,7 +315,12 @@ private fun GseKpiGrid(
             GseKpiCard(
                 title = "Porta-palets · Estándar (PMC/PAG)",
                 valueText = report.palletDolliesStandardRequired.toString(),
-                breakdownText = "${report.palletDolliesForFullPallets} pallets completos",
+                breakdownText = buildString {
+                    append("${report.palletDolliesForFullPallets} pallets completos")
+                    if (report.fullDoublePalletCount > 0) {
+                        append(" · ${report.fullDoublePalletCount} FULL DPL")
+                    }
+                },
                 accentColor = VentarioColors.AmberAlert,
                 icon = { PalletDollyStandardIcon(modifier = Modifier.size(28.dp)) },
                 badge = if (report.palletDolliesStandardRequired > 0) "PMC/PAG" else "0 REQ.",

@@ -4,6 +4,25 @@ Todas las versiones relevantes de Foxtro se documentan aquí.
 
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el versionado semántico.
 
+## [2.0.0] - 2026-12-10
+
+### Añadido
+
+- Pestaña **PJ** junto a Inicio para controlar al personal de rampa por turno.
+- Roster fijo de 11 personas en los turnos 13:00–22:00, 14:30–23:30 y 03:00–12:00, con presencia y hora de llegada.
+- Registro diario por persona de aerolínea (Delta, Air France, KLM, Air Canada), número de vuelo y área PEA o carga.
+- Mandados rápidos ("Enviar a carga y frío aéreo", "Buscar portapalets", "Buscar dollys", etc.) y notas libres.
+- Navegación por fecha para consultar o completar registros de días anteriores.
+- **Código de refrigerío de 1 hora:** automático al marcar presente en el turno 13:00–22:00, manual para los demás turnos. Al cumplirse la hora del turno tarde, el integrante vuelve a PEA.
+- Regla **FULL DPL / 2DPL** para KLM y Air France: 2 pallets completos equivalentes que viajan juntos en **1 dolly grande** (1 porta-palets estándar, no 2), con alerta informativa y manual actualizado.
+
+### Cambiado
+
+- Versión de aplicación actualizada a `2.0.0` (`versionCode = 3`).
+- Base de datos Room v2 con la tabla `pj_duties` y migración 1→2 para conservar el historial existente.
+- Guía visual GSE y prompt de la segunda opinión IA actualizados con la regla FULL DPL.
+- APK firmado con una nueva keystore de release (`foxtro-release.jks`, fuera del repositorio). Por el cambio de firma, `v1.0.1` requiere desinstalar Foxtro una vez; las versiones posteriores se actualizan encima.
+
 ## [1.0.1] - 2026-12-06
 
 ### Añadido

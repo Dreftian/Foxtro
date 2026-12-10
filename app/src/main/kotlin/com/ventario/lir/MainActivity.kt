@@ -80,6 +80,7 @@ import com.ventario.lir.ui.components.UldCategoryOverrideSheet
 import com.ventario.lir.ui.screens.ChatHomeScreen
 import com.ventario.lir.ui.screens.EquipmentGuideScreen
 import com.ventario.lir.ui.screens.HistoryScreen
+import com.ventario.lir.ui.screens.PjDutyScreen
 import com.ventario.lir.ui.screens.SettingsScreen
 import com.ventario.lir.ui.theme.VentarioColors
 import com.ventario.lir.ui.theme.FoxtroPoster
@@ -324,6 +325,22 @@ private fun FoxtroApp(viewModel: VentarioViewModel) {
                     onGoToUpdateSettings = { viewModel.selectTab(FoxtroTab.SETTINGS) },
                     onUpdateNow = viewModel::downloadAndInstallUpdate,
                     onDismissUpdateBanner = viewModel::dismissUpdateBanner,
+                )
+
+                FoxtroTab.PJ -> PjDutyScreen(
+                    dateKey = state.pjDate,
+                    isToday = state.pjDate == state.pjToday,
+                    duties = state.pjDuties,
+                    onPreviousDay = { viewModel.changePjDate(-1) },
+                    onNextDay = { viewModel.changePjDate(1) },
+                    onToday = viewModel::goToTodayPj,
+                    onTogglePresence = viewModel::togglePjPresence,
+                    onToggleCodigo = viewModel::togglePjCodigo,
+                    onAssignAirline = viewModel::setPjAirline,
+                    onSetFlightNumber = viewModel::setPjFlightNumber,
+                    onSetWorkArea = viewModel::setPjWorkArea,
+                    onToggleErrand = viewModel::togglePjErrand,
+                    onSetNotes = viewModel::setPjNotes,
                 )
 
                 FoxtroTab.HISTORY -> HistoryScreen(

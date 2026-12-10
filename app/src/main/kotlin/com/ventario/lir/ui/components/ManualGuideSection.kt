@@ -76,7 +76,9 @@ fun ManualGuideSection(
             badge = "PMC / PAG COMPLETOS",
             accent = VentarioColors.AmberAlert,
             rules = "1 por cada pallet completo PMC/PAG. Es el equipo base para pallets completos. " +
-                "PROHIBIDO para AKE/AKY de carga y para PLA: ambos exigen porta-palets con todos los seguros.",
+                "KLM/AF FULL DPL o 2DPL = 2 pallets completos equivalentes que van juntos en 1 dolly grande " +
+                "(1 porta-palets estándar, no 2). PROHIBIDO para AKE/AKY de carga y para PLA: " +
+                "ambos exigen porta-palets con todos los seguros.",
             icon = { PalletDollyStandardIcon(modifier = Modifier.size(34.dp)) },
         ),
         GseGuideSpec(
@@ -103,13 +105,15 @@ fun ManualGuideSection(
             airline = Airline.KLM,
             accent = VentarioColors.KlmCyan,
             format = "IATA CPM + LDM (Altéa FM)",
-            rampNote = "Predominancia de pallets y AKEs de carga. Puede transportar ULDs del pool AFKL (matrículas AF).",
+            rampNote = "Predominancia de pallets y AKEs de carga. Puede transportar ULDs del pool AFKL (matrículas AF). " +
+                "FULL DPL = 2 pallets completos en 1 dolly grande.",
         ),
         AirlineProfileSpec(
             airline = Airline.AIR_FRANCE,
             accent = VentarioColors.AirFranceBlue,
             format = "IATA CPM + LDM (Altéa FM)",
-            rampNote = "Predominancia de dollys de equipaje y correo (/M). Atención: /CX es carga express, no contenedor vacío (/X).",
+            rampNote = "Predominancia de dollys de equipaje y correo (/M). Atención: /CX es carga express, no contenedor vacío (/X). " +
+                "FULL DPL = 2 pallets completos en 1 dolly grande.",
         ),
         AirlineProfileSpec(
             airline = Airline.DELTA,
@@ -127,6 +131,7 @@ fun ManualGuideSection(
 
     val codeSpecs = listOf(
         LirCodeSpec("AKE + C / CARGA", "2 AKE de carga = 1 porta-palets con todos los seguros", VentarioColors.CyanFullLock),
+        LirCodeSpec("FULL DPL / 2DPL", "KLM/AF: 2 pallets completos equivalentes → 1 dolly grande (1 porta-palets estándar)", VentarioColors.CyanFullLock),
         LirCodeSpec("FR / LM / LB / LD / LG / PB / PD / PG / OB / OD / OG", "Delta: carga kg / correo kg / equipaje local, prioritario u offline. Una línea = un ULD.", VentarioColors.EmeraldDolly),
         LirCodeSpec("[C] / [B] / [BF]", "Air Canada: carga / equipaje / equipaje prioritario dentro del ULD.", VentarioColors.AirCanadaRose),
         LirCodeSpec("M / POSTALES", "Correo en AKE/AKY → se asigna en Dolly", VentarioColors.AmberAlert),
@@ -224,7 +229,7 @@ fun ManualGuideSection(
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Fórmula: estándar = 1 por PMC/PAG completo; full-lock = 1 por PLA + ⌈AKE/AKY carga ÷ 2⌉. Si el número de AKE/AKY de carga es impar, el contenedor suelto ocupa 1 full-lock propio (1/2 ocupado) y dispara alerta explícita.",
+                text = "Fórmula: estándar = 1 por PMC/PAG completo (FULL DPL = 2 pallets en 1 dolly grande); full-lock = 1 por PLA + ⌈AKE/AKY carga ÷ 2⌉. Si el número de AKE/AKY de carga es impar, el contenedor suelto ocupa 1 full-lock propio (1/2 ocupado) y dispara alerta explícita.",
                 style = MaterialTheme.typography.bodySmall,
                 color = VentarioColors.TextSecondary,
             )

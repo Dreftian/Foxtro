@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BuildCircle
 import androidx.compose.material.icons.rounded.EditLocationAlt
 import androidx.compose.material.icons.rounded.FlightTakeoff
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.HorizontalDivider
@@ -162,13 +163,14 @@ enum class FoxtroTab(
     val icon: ImageVector,
 ) {
     ANALYZER("Inicio", Icons.Rounded.FlightTakeoff),
+    PJ("PJ", Icons.Rounded.Groups),
     HISTORY("Historial", Icons.Rounded.History),
     EQUIPMENT("Equipos", Icons.Rounded.BuildCircle),
     SETTINGS("Ajustes", Icons.Rounded.Tune),
 }
 
 /**
- * Four-destination bottom navigation with a single cyan selection language.
+ * Five-destination bottom navigation with a single cyan selection language.
  */
 @Composable
 fun FoxtroBottomBar(
