@@ -4,6 +4,19 @@ Todas las versiones relevantes de Foxtro se documentan aquí.
 
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el versionado semántico.
 
+## [2.1.1] - 2026-12-10
+
+### Corregido
+
+- La sincronización SIATA ahora consulta el área real del equipo (**RCOO**) y vincula a los **11 integrantes** con su DNI, turno, situación y marca de ingreso.
+- Corregido el apellido de **Pinedo Perez, Tailer** (antes figuraba como "Parez"), que impedía su vinculación automática.
+- La pestaña PJ actualiza SIATA automáticamente al abrirla, como máximo cada 15 minutos, para mantener DNI y horarios al día.
+- Los integrantes que SIATA marca en **DESCANSO** se reflejan automáticamente en la casilla de descanso.
+
+### Cambiado
+
+- Versión de aplicación actualizada a `2.1.1` (`versionCode = 5`).
+
 ## [2.1.0] - 2026-12-10
 
 ### Añadido

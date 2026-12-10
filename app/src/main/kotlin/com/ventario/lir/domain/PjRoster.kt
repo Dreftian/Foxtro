@@ -99,7 +99,7 @@ object PjRoster {
         ),
         PjMember(
             id = "pinedo-parez-tailer",
-            name = "Pinedo Parez, Tailer",
+            name = "Pinedo Perez, Tailer",
             shift = PjShift.NOCHE,
         ),
         PjMember(

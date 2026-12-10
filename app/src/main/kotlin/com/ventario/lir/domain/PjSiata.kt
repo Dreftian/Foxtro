@@ -39,14 +39,17 @@ data class PjSiataLookup(
  */
 object PjSiata {
 
-    /** "Rampa - Ata Tarde" role in the SIATA tablet board. */
-    const val ROLE_RTAR = 38
+    /** RCOO role in the SIATA tablet board (the crew's real area). */
+    const val ROLE_RCOO = 14
+
+    /** Human-readable area stored with each linked crew member. */
+    const val AREA_LABEL = "RCOO"
 
     /** Talma Lima company id used by the public tablet board. */
     const val COMPANY_ID = 1
 
-    /** SIATA turn codes: 1=Día, 2=Tarde, 3=Noche, 5=Descanso. */
-    val TURN_CODES = listOf("1", "2", "3", "5")
+    /** SIATA turn codes: 1=Día, 2=Tarde, 3=Noche, 4=Volante, 5=Descanso. */
+    val TURN_CODES = listOf("1", "2", "3", "4", "5")
 
     fun normalize(text: String): String {
         val decomposed = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD)

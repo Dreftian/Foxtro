@@ -270,6 +270,7 @@ class VentarioViewModel(application: Application) : AndroidViewModel(application
                 pjDuties = if (nextDate != current.pjDate) emptyMap() else current.pjDuties,
             )
         }
+        if (tab == FoxtroTab.PJ) autoSyncPjSiataIfNeeded()
     }
 
     fun changePjDate(offsetDays: Long) {
@@ -391,6 +392,24 @@ class VentarioViewModel(application: Application) : AndroidViewModel(application
     }
 
     /**
+     * Keeps the PJ board fresh without hammering SIATA: on the first PJ open and
+     * at most every 15 minutes, while the app is online and on today's record.
+     */
+    private fun autoSyncPjSiataIfNeeded() {
+        val state = _state.value
+        if (state.pjDate != state.pjToday) return
+        if (!state.connectivity.isOnline) return
+        if (state.pjSiataSyncing) return
+        val lastSync = state.pjDuties.values
+            .mapNotNull { it.siataCheckedAtEpochMs }
+            .maxOrNull()
+            ?: 0L
+        val now = System.currentTimeMillis()
+        if (lastSync > 0L && now - lastSync < PJ_SIATA_AUTO_SYNC_MS) return
+        syncPjSiata()
+    }
+
+    /**
      * Pulls the public SIATA board and links the local roster by DNI first,
      * then by both surnames. Unmatched members stay untouched so nothing is invented.
      */
@@ -427,7 +446,7 @@ class VentarioViewModel(application: Application) : AndroidViewModel(application
                             dayOff = duty.dayOff || (match.isDayOff && !duty.present),
                             siataDni = match.dni,
                             siataName = match.name,
-                            siataArea = "Rampa ATA Tarde",
+                            siataArea = PjSiata.AREA_LABEL,
                             siataCargo = match.category,
                             siataShift = match.shift,
                             siataSituation = match.situation,
@@ -1464,5 +1483,6 @@ class VentarioViewModel(application: Application) : AndroidViewModel(application
         const val PJ_SAVE_DEBOUNCE_MS = 350L
         const val PJ_MAX_NOTES_LENGTH = 400
         const val PJ_CODIGO_TICK_MS = 30_000L
+        const val PJ_SIATA_AUTO_SYNC_MS = 15 * 60_000L
     }
 }

@@ -75,7 +75,7 @@ object SiataService {
 
         PjSiata.TURN_CODES.forEach { turn ->
             try {
-                val body = """{ pCO_TIPO_TURN: "$turn", pID_ROL_TURN: ${PjSiata.ROLE_RTAR}, SITUACION: 0, pID_EMPR_AERO: ${PjSiata.COMPANY_ID} }"""
+                val body = """{ pCO_TIPO_TURN: "$turn", pID_ROL_TURN: ${PjSiata.ROLE_RCOO}, SITUACION: 0, pID_EMPR_AERO: ${PjSiata.COMPANY_ID} }"""
                 val text = post(TABLET_BASE, "Listar_Personal_Tablet", body)
                 val response = json.decodeFromString<Envelope<List<PersonDto>>>(text)
                 val people = response.d.orEmpty().mapNotNull { it.toDomain() }

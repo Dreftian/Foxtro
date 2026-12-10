@@ -49,6 +49,30 @@ class PjSiataTest {
     }
 
     @Test
+    fun roster_matches_all_real_rcOO_names() {
+        val pairs = listOf(
+            "Delgado Avendaño, Luis" to "DELGADO AVENDAÑO, LUIS HAROLD",
+            "Lozano Honores, Jean" to "LOZANO HONORES, JEAN FRANCO MANUEL",
+            "Pezua Cordova Brandon" to "PEZUA CORDOVA, BRANDON",
+            "Sanchez Cotrina, Victor" to "SANCHEZ COTRINA, VICTOR ALEXANDER",
+            "Pinedo Perez, Tailer" to "PINEDO PEREZ, TAILER",
+            "Vasquez Arévalo, Oscar" to "VASQUEZ AREVALO, OSCAR FAUSTINO",
+            "Villanueva Roncal, Harison" to "VILLANUEVA RONCAL, HARISON SAMIR",
+            "Chavez Fachin, Christian" to "CHAVEZ FACHIN, CHRISTIAN JESUS",
+            "Lopez Collantes, Jorge" to "LOPEZ COLLANTES, JORGE KENYI",
+            "Machaca Mallqui, Jefferson" to "MACHACA MALLQUI, JEFFERSON ELMER",
+            "Peña Mena, Goshua" to "PEÑA MENA, GOSHUA MICELLI LEMANUELLE",
+        )
+        val candidates = pairs.mapIndexed { index, (_, siataName) ->
+            PjSiataPerson(dni = (index + 1).toString(), name = siataName)
+        }
+        pairs.forEach { (rosterName, siataName) ->
+            val match = PjSiata.findMatch(rosterName, candidates)
+            assertThat(match?.name).isEqualTo(siataName)
+        }
+    }
+
+    @Test
     fun dni_match_ignores_formatting() {
         val candidates = listOf(
             PjSiataPerson(dni = "48740665", name = "LOZANO HONORES, YAIR ALEXANDER"),

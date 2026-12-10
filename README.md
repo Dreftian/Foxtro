@@ -7,7 +7,7 @@ Foxtro es una app Android offline-first para supervisores y agentes de rampa de 
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.x-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
-[![Release](https://img.shields.io/badge/release-v2.1.0-38BDF8)](../../releases/tag/v2.1.0)
+[![Release](https://img.shields.io/badge/release-v2.1.1-38BDF8)](../../releases/tag/v2.1.1)
 [![Offline](https://img.shields.io/badge/OCR-100%25%20offline-22C55E)](#privacidad)
 
 ## Capturas
@@ -100,13 +100,13 @@ Para release:
 ./gradlew :app:assembleRelease
 ```
 
-La configuración de firma no se versiona. Los APK publicados en GitHub Releases para `v2.0.0` y `v2.1.0` están firmados con la keystore de release `foxtro-release.jks` (guardada fuera del repositorio) para instalación directa por USB/sideload y actualizable vía OTA desde la app.
+La configuración de firma no se versiona. Los APK publicados en GitHub Releases desde `v2.0.0` están firmados con la keystore de release `foxtro-release.jks` (guardada fuera del repositorio) para instalación directa por USB/sideload y actualizable vía OTA desde la app.
 
-> **Nota de firma:** `v2.0.0` estrenó una keystore de release nueva. Si vienes de `v1.0.1`, desinstala Foxtro una vez antes de instalar `v2.0.0` o `v2.1.0`. A partir de `v2.0.0`, las actualizaciones futuras se instalan directamente encima.
+> **Nota de firma:** `v2.0.0` estrenó una keystore de release nueva. Si vienes de `v1.0.1`, desinstala Foxtro una vez antes de instalar `v2.0.0` o posterior. A partir de `v2.0.0`, las actualizaciones futuras se instalan directamente encima.
 
 ## Instalar el APK
 
-1. Descarga `Foxtro-v2.1.0.apk` desde [Releases](../../releases/tag/v2.1.0) (o actualiza directamente desde **Ajustes → Actualizaciones desde GitHub** si ya tienes Foxtro instalado).
+1. Descarga `Foxtro-v2.1.1.apk` desde [Releases](../../releases/tag/v2.1.1) (o actualiza directamente desde **Ajustes → Actualizaciones desde GitHub** si ya tienes Foxtro instalado).
 2. Habilita “Instalar apps desconocidas” para el explorador de archivos o para Foxtro.
 3. Instala y abre Foxtro.
 4. Opcional: en **Ajustes → Asistente IA**, guarda una clave de Google Gemini. Foxtro detectará los modelos disponibles y seleccionará el mejor para LIR.
@@ -151,10 +151,11 @@ app/src/main/kotlin/com/ventario/lir/
 .\gradlew.bat :app:testDebugUnitTest
 ```
 
-Cobertura actual: **61 pruebas unitarias**, incluyendo:
+Cobertura actual: **62 pruebas unitarias**, incluyendo:
 
 - pestaña PJ: roster, turnos, mandados, descanso y código manual de 1 hora,
 - vinculación SIATA por DNI y apellidos, asistencia y descanso,
+- coincidencia de los 11 nombres reales del área RCOO con el tablero SIATA,
 - vuelos de referencia y desglose estándar/full-lock,
 - FULL DPL / 2DPL de KLM/Air France como 2 pallets en 1 dolly grande,
 - AKE/AKY impar,
