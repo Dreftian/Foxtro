@@ -28,6 +28,7 @@ import com.ventario.lir.data.prefs.FoxtroSettings
 import com.ventario.lir.data.prefs.FoxtroPoster
 import com.ventario.lir.data.prefs.FoxtroTextSize
 import com.ventario.lir.data.prefs.GitHubTokenStore
+import com.ventario.lir.data.siata.SiataService
 import com.ventario.lir.data.update.GitHubUpdateService
 import com.ventario.lir.data.update.RELEASES_PAGE_URL
 import com.ventario.lir.data.update.UpdateCheckResult
@@ -39,6 +40,7 @@ import com.ventario.lir.domain.ParsedLirResult
 import com.ventario.lir.domain.PjCodigo
 import com.ventario.lir.domain.PjErrands
 import com.ventario.lir.domain.PjRoster
+import com.ventario.lir.domain.PjSiata
 import com.ventario.lir.domain.PjWorkArea
 import com.ventario.lir.domain.SampleLirs
 import com.ventario.lir.domain.UldItem
@@ -62,6 +64,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
 
 /** One-shot UI effects that require an Activity (clipboard, share sheet, snackbar). */
 sealed interface VentarioEvent {
@@ -82,6 +87,7 @@ data class VentarioUiState(
     val pjDate: String = LocalDate.now().toString(),
     val pjToday: String = LocalDate.now().toString(),
     val pjDuties: Map<String, PjDutyEntity> = emptyMap(),
+    val pjSiataSyncing: Boolean = false,
     val inventory: EquipmentInventoryEntity = EquipmentInventoryEntity(),
     val settings: FoxtroSettings = FoxtroSettings(),
     val aiKeys: Map<AiProvider, String?> = emptyMap(),
@@ -288,20 +294,15 @@ class VentarioViewModel(application: Application) : AndroidViewModel(application
 
     fun togglePjPresence(memberId: String) {
         val willBePresent = _state.value.pjDuties[memberId]?.present != true
-        val member = PjRoster.memberById(memberId) ?: return
-        val isLiveDay = _state.value.pjDate == _state.value.pjToday
         updatePjDuty(memberId, immediate = true) { duty ->
             val present = !duty.present
             val now = System.currentTimeMillis()
             duty.copy(
                 present = present,
+                // Presence and rest are mutually exclusive.
+                dayOff = if (present) false else duty.dayOff,
                 checkInEpochMs = if (present) now else null,
-                codigoStartEpochMs = when {
-                    !present -> null
-                    duty.codigoStartEpochMs != null -> duty.codigoStartEpochMs
-                    isLiveDay && member.shift.autoCodigo -> now
-                    else -> null
-                },
+                codigoStartEpochMs = if (present) duty.codigoStartEpochMs else null,
             )
         }
         if (willBePresent && _state.value.settings.hapticFeedback) {
@@ -309,37 +310,220 @@ class VentarioViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    /**
-     * Manual código toggle. For the 13:00–22:00 shift it also auto-starts on check-in,
-     * but the operator can still stop or restart it here.
-     */
-    fun togglePjCodigo(memberId: String) {
-        // Código only makes sense once the crew member has checked in.
-        if (_state.value.pjDuties[memberId]?.present != true) return
+    /** Marks the crew member as resting today; rest wins over presence and código. */
+    fun togglePjDayOff(memberId: String) {
+        val willBeOff = _state.value.pjDuties[memberId]?.dayOff != true
         updatePjDuty(memberId, immediate = true) { duty ->
-            if (duty.codigoStartEpochMs != null) {
-                duty.copy(codigoStartEpochMs = null)
+            if (willBeOff) {
+                duty.copy(
+                    dayOff = true,
+                    present = false,
+                    checkInEpochMs = null,
+                    codigoStartEpochMs = null,
+                    workArea = "",
+                )
             } else {
-                duty.copy(codigoStartEpochMs = System.currentTimeMillis())
+                duty.copy(dayOff = false)
             }
         }
     }
 
     /**
-     * When an automatic código reaches one hour, send the crew member back to PEA
-     * if no other area was assigned manually. Runs only for today's live record.
+     * Programs the one-hour código at the exact time chosen by the operator.
+     * Only today's live board is accepted; a time already in the past starts now.
+     */
+    fun schedulePjCodigo(memberId: String, hour: Int, minute: Int) {
+        val state = _state.value
+        if (state.pjDate != state.pjToday) {
+            _events.tryEmit(VentarioEvent.Message("El código se programa solo para hoy."))
+            return
+        }
+        val duty = state.pjDuties[memberId] ?: return
+        if (!duty.present || duty.dayOff) return
+
+        val today = runCatching { LocalDate.parse(state.pjDate) }.getOrElse { LocalDate.now() }
+        val now = System.currentTimeMillis()
+        val chosen = ZonedDateTime.of(
+            today,
+            LocalTime.of(hour.coerceIn(0, 23), minute.coerceIn(0, 59)),
+            ZoneId.systemDefault(),
+        ).toInstant().toEpochMilli()
+        val start = if (chosen <= now) now else chosen
+        updatePjDuty(memberId, immediate = true) { current ->
+            current.copy(codigoStartEpochMs = start)
+        }
+    }
+
+    fun startPjCodigoNow(memberId: String) {
+        val duty = _state.value.pjDuties[memberId] ?: return
+        if (!duty.present || duty.dayOff) return
+        if (_state.value.pjDate != _state.value.pjToday) {
+            _events.tryEmit(VentarioEvent.Message("El código se programa solo para hoy."))
+            return
+        }
+        updatePjDuty(memberId, immediate = true) { current ->
+            current.copy(codigoStartEpochMs = System.currentTimeMillis())
+        }
+    }
+
+    fun clearPjCodigo(memberId: String) {
+        updatePjDuty(memberId, immediate = true) { duty ->
+            duty.copy(codigoStartEpochMs = null)
+        }
+    }
+
+    /**
+     * When the chosen hour ends, send the crew member back to PEA if no other
+     * area was assigned manually. Runs only for today's live record.
      */
     private fun completeExpiredPjCodigos() {
         val state = _state.value
         if (state.pjDate != state.pjToday) return
         val now = System.currentTimeMillis()
         state.pjDuties.values.forEach { duty ->
-            val member = PjRoster.memberById(duty.memberId) ?: return@forEach
-            if (!duty.present || !member.shift.autoCodigo) return@forEach
+            if (!duty.present || duty.dayOff) return@forEach
             if (duty.workArea.isNotEmpty()) return@forEach
             if (!PjCodigo.isFinished(duty.codigoStartEpochMs, now)) return@forEach
             updatePjDuty(duty.memberId, immediate = true) { current ->
                 current.copy(workArea = PjWorkArea.PEA.name)
+            }
+        }
+    }
+
+    /**
+     * Pulls the public SIATA board and links the local roster by DNI first,
+     * then by both surnames. Unmatched members stay untouched so nothing is invented.
+     */
+    fun syncPjSiata() {
+        val state = _state.value
+        if (state.pjSiataSyncing) return
+        if (state.pjDate != state.pjToday) {
+            _events.tryEmit(VentarioEvent.Message("Ve al día de hoy para sincronizar SIATA."))
+            return
+        }
+        if (!state.connectivity.isOnline) {
+            _events.tryEmit(VentarioEvent.Message("Sin conexión. SIATA necesita internet."))
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(pjSiataSyncing = true) }
+            try {
+                val people = SiataService.fetchRoster()
+                var linked = 0
+                var missing = 0
+                PjRoster.members.forEach { member ->
+                    val current = _state.value.pjDuties[member.id]
+                    val match = current?.siataDni
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { PjSiata.findMatchByDni(it, people) }
+                        ?: PjSiata.findMatch(member.name, people)
+                    if (match == null) {
+                        missing++
+                        return@forEach
+                    }
+                    linked++
+                    updatePjDuty(member.id, immediate = true) { duty ->
+                        duty.copy(
+                            dayOff = duty.dayOff || (match.isDayOff && !duty.present),
+                            siataDni = match.dni,
+                            siataName = match.name,
+                            siataArea = "Rampa ATA Tarde",
+                            siataCargo = match.category,
+                            siataShift = match.shift,
+                            siataSituation = match.situation,
+                            siataAttendance = match.attendance,
+                            siataCheckedAtEpochMs = System.currentTimeMillis(),
+                        )
+                    }
+                }
+                val message = buildString {
+                    append("SIATA: $linked de ${PjRoster.members.size} vinculados")
+                    if (missing > 0) append(" · $missing sin coincidencia")
+                }
+                _events.tryEmit(VentarioEvent.Message(message))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                _events.tryEmit(
+                    VentarioEvent.Message(error.message ?: "No se pudo consultar SIATA."),
+                )
+            } finally {
+                _state.update { it.copy(pjSiataSyncing = false) }
+            }
+        }
+    }
+
+    /** Removes the SIATA link and its cached attendance from this device. */
+    fun clearPjSiata(memberId: String) {
+        if (PjRoster.memberById(memberId) == null) return
+        updatePjDuty(memberId, immediate = true) { duty ->
+            duty.copy(
+                siataDni = "",
+                siataName = "",
+                siataArea = "",
+                siataCargo = "",
+                siataShift = "",
+                siataSituation = "",
+                siataAttendance = "",
+                siataCheckedAtEpochMs = null,
+            )
+        }
+    }
+
+    /** Links one crew member to an exact SIATA DNI and refreshes today's marks. */
+    fun lookupPjSiata(memberId: String, dni: String) {
+        val state = _state.value
+        if (PjRoster.memberById(memberId) == null) return
+        if (state.pjDate != state.pjToday) {
+            _events.tryEmit(VentarioEvent.Message("Ve al día de hoy para consultar SIATA."))
+            return
+        }
+        if (!state.connectivity.isOnline) {
+            _events.tryEmit(VentarioEvent.Message("Sin conexión. SIATA necesita internet."))
+            return
+        }
+        val cleanDni = dni.filter { it.isDigit() }
+        if (cleanDni.length !in 6..10) {
+            _events.tryEmit(VentarioEvent.Message("Escribe un DNI válido de 6 a 10 dígitos."))
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(pjSiataSyncing = true) }
+            try {
+                val lookup = SiataService.lookupByDni(cleanDni)
+                if (lookup == null) {
+                    _events.tryEmit(VentarioEvent.Message("SIATA no reconoce el DNI $cleanDni."))
+                    return@launch
+                }
+                val person = lookup.person
+                updatePjDuty(memberId, immediate = true) { duty ->
+                    duty.copy(
+                        dayOff = duty.dayOff || (person.isDayOff && !duty.present),
+                        siataDni = person.dni,
+                        siataName = person.name,
+                        siataArea = lookup.area,
+                        siataCargo = lookup.cargo.ifBlank { person.category },
+                        siataShift = person.shift,
+                        siataSituation = person.situation,
+                        siataAttendance = person.attendance,
+                        siataCheckedAtEpochMs = System.currentTimeMillis(),
+                    )
+                }
+                val suffix = when {
+                    lookup.entryMark != null -> " · ingresó ${lookup.entryMark}"
+                    else -> " · sin marca de ingreso hoy"
+                }
+                _events.tryEmit(
+                    VentarioEvent.Message("SIATA: ${person.name}$suffix"),
+                )
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                _events.tryEmit(
+                    VentarioEvent.Message(error.message ?: "No se pudo consultar el DNI."),
+                )
+            } finally {
+                _state.update { it.copy(pjSiataSyncing = false) }
             }
         }
     }

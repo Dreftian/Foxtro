@@ -4,6 +4,21 @@ Todas las versiones relevantes de Foxtro se documentan aquí.
 
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el versionado semántico.
 
+## [2.1.0] - 2026-12-10
+
+### Añadido
+
+- Casilla **Descanso** en cada integrante de PJ: no cuenta como presente, no genera código y se refleja en el resumen y en la cabecera de cada turno.
+- **Código manual con hora elegida:** el operador programa la salida a refrigerio a la hora exacta que necesita; la app controla la hora, muestra el estado (programado, en código o cumplido) y devuelve al integrante a PEA al terminar.
+- Consulta **SIATA** por DNI para traer nombre, área, cargo, turno, situación (presente, tarde, falta o descanso) y marca de ingreso del día.
+- Sincronización del equipo de PJ contra el tablero público de SIATA, con vinculación automática por DNI o por apellidos y sin inventar datos cuando no hay coincidencia.
+
+### Cambiado
+
+- El código ya **no se inicia automáticamente** al marcar presencia; todos los turnos usan el mismo flujo manual.
+- Base de datos Room v3 con migración 2→3 para conservar los registros PJ existentes.
+- Versión de aplicación actualizada a `2.1.0` (`versionCode = 4`).
+
 ## [2.0.0] - 2026-12-10
 
 ### Añadido

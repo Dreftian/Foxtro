@@ -7,7 +7,7 @@ Foxtro es una app Android offline-first para supervisores y agentes de rampa de 
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.x-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
-[![Release](https://img.shields.io/badge/release-v2.0.0-38BDF8)](../../releases/tag/v2.0.0)
+[![Release](https://img.shields.io/badge/release-v2.1.0-38BDF8)](../../releases/tag/v2.1.0)
 [![Offline](https://img.shields.io/badge/OCR-100%25%20offline-22C55E)](#privacidad)
 
 ## Capturas
@@ -26,7 +26,8 @@ Foxtro es una app Android offline-first para supervisores y agentes de rampa de 
 - **OCR ML Kit empaquetado** dentro del APK: no descarga modelos ni requiere internet.
 - **Modo reforzado para fotos borrosas**: contraste, escala y enfoque automáticos; se queda con la lectura de mayor señal operativa.
 - **Cálculo GSE exacto** con reglas de estación Talma / LAP.
-- **Pestaña PJ** para controlar al personal de rampa por turno: presencia, código de refrigerío, vuelo, PEA/carga, mandados y notas con historial diario local.
+- **Pestaña PJ** para controlar al personal de rampa por turno: presencia, descanso, código de refrigerío con hora elegida, vuelo, PEA/carga, mandados y notas con historial diario local.
+- **Consulta SIATA** del tablero público de Talma: vincula cada integrante por DNI o apellidos y trae su turno, situación (presente, tarde, falta o descanso) y marca de ingreso del día. Los datos se guardan solo en el dispositivo.
 - **Historial local** con Room, reapertura, PDF y borrado.
 - **Inventario de plataforma** y alertas de déficit.
 - **Avisos operativos**: AKE/AKY impar, correo en dolly, bulk mixto, STROLLER, WCHR/WCMP, DGR, pharma, COMAT.
@@ -99,13 +100,13 @@ Para release:
 ./gradlew :app:assembleRelease
 ```
 
-La configuración de firma no se versiona. El APK publicado en GitHub Releases para `v2.0.0` está firmado con la keystore de release `foxtro-release.jks` (guardada fuera del repositorio) para instalación directa por USB/sideload y actualizable vía OTA desde la app.
+La configuración de firma no se versiona. Los APK publicados en GitHub Releases para `v2.0.0` y `v2.1.0` están firmados con la keystore de release `foxtro-release.jks` (guardada fuera del repositorio) para instalación directa por USB/sideload y actualizable vía OTA desde la app.
 
-> **Nota de firma:** `v2.0.0` estrena una keystore de release nueva. Si vienes de `v1.0.1`, desinstala Foxtro una vez antes de instalar `v2.0.0`. A partir de esta versión, las actualizaciones futuras se instalarán directamente encima.
+> **Nota de firma:** `v2.0.0` estrenó una keystore de release nueva. Si vienes de `v1.0.1`, desinstala Foxtro una vez antes de instalar `v2.0.0` o `v2.1.0`. A partir de `v2.0.0`, las actualizaciones futuras se instalan directamente encima.
 
 ## Instalar el APK
 
-1. Descarga `Foxtro-v2.0.0.apk` desde [Releases](../../releases/tag/v2.0.0) (o actualiza directamente desde **Ajustes → Actualizaciones desde GitHub** si ya tienes Foxtro instalado).
+1. Descarga `Foxtro-v2.1.0.apk` desde [Releases](../../releases/tag/v2.1.0) (o actualiza directamente desde **Ajustes → Actualizaciones desde GitHub** si ya tienes Foxtro instalado).
 2. Habilita “Instalar apps desconocidas” para el explorador de archivos o para Foxtro.
 3. Instala y abre Foxtro.
 4. Opcional: en **Ajustes → Asistente IA**, guarda una clave de Google Gemini. Foxtro detectará los modelos disponibles y seleccionará el mejor para LIR.
@@ -120,6 +121,7 @@ app/src/main/kotlin/com/ventario/lir/
 │   ├── ocr/         # ML Kit + reconstrucción espacial + modo borroso
 │   ├── pdf/         # PdfRenderer + OCR por página
 │   ├── prefs/       # ajustes, Keystore (IA y token GitHub) y modelos seleccionados
+│   ├── siata/       # consulta del tablero público de Talma (DNI, turno y asistencia)
 │   ├── update/      # OTA desde GitHub Releases (Dreftian/Foxtro) + SHA-256
 │   └── export/      # PDF y texto para WhatsApp
 ├── domain/          # parser, modelos, GSE, cálculos y muestras
@@ -141,6 +143,7 @@ app/src/main/kotlin/com/ventario/lir/
 - La **segunda opinión IA** se ejecuta solo al pulsar **Consultar IA**; recibe el LIR y el resumen local, y devuelve un JSON con pallets estándar, full-lock, dollys y carretas. La app compara ambos resultados y avisa si difieren.
 - El LIR, el OCR y el cálculo GSE funcionan **100 % offline**; nunca se envían a un servidor de Ventario.
 - Foxtro no manda un LIR a una IA por su cuenta.
+- La consulta SIATA usa el tablero público de Talma, no credenciales ni sesiones privadas. El DNI, turno, descanso y marca de ingreso se guardan solo en la base local del teléfono y no se envían a Ventario ni a terceros.
 
 ## Pruebas
 
@@ -148,9 +151,10 @@ app/src/main/kotlin/com/ventario/lir/
 .\gradlew.bat :app:testDebugUnitTest
 ```
 
-Cobertura actual: **57 pruebas unitarias**, incluyendo:
+Cobertura actual: **61 pruebas unitarias**, incluyendo:
 
-- pestaña PJ: roster, turnos, mandados y código de refrigerío,
+- pestaña PJ: roster, turnos, mandados, descanso y código manual de 1 hora,
+- vinculación SIATA por DNI y apellidos, asistencia y descanso,
 - vuelos de referencia y desglose estándar/full-lock,
 - FULL DPL / 2DPL de KLM/Air France como 2 pallets en 1 dolly grande,
 - AKE/AKY impar,

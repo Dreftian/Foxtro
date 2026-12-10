@@ -39,17 +39,16 @@ class PjRosterTest {
     }
 
     @Test
-    fun codigo_is_one_hour_and_only_tarde_auto_starts() {
+    fun codigo_is_manual_one_hour_and_can_be_scheduled() {
         val start = 1_000_000L
-        assertThat(PjShift.TARDE.autoCodigo).isTrue()
-        assertThat(PjShift.NOCHE.autoCodigo).isFalse()
-        assertThat(PjShift.MANANA.autoCodigo).isFalse()
         assertThat(PjCodigo.endsAt(start)).isEqualTo(start + 3_600_000L)
+        assertThat(PjCodigo.isScheduled(start, start - 1)).isTrue()
         assertThat(PjCodigo.isActive(start, start)).isTrue()
         assertThat(PjCodigo.isActive(start, start + 3_599_999L)).isTrue()
         assertThat(PjCodigo.isFinished(start, start + 3_600_000L)).isTrue()
         assertThat(PjCodigo.isActive(start, start + 3_600_000L)).isFalse()
         assertThat(PjCodigo.isActive(null, start)).isFalse()
+        assertThat(PjCodigo.isScheduled(null, start)).isFalse()
         assertThat(PjCodigo.isFinished(null, start)).isFalse()
     }
 

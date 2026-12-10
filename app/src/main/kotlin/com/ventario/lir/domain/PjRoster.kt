@@ -7,17 +7,16 @@ package com.ventario.lir.domain
 enum class PjShift(
     val label: String,
     val timeRange: String,
-    val autoCodigo: Boolean,
 ) {
-    TARDE("Turno tarde", "13:00 – 22:00", autoCodigo = true),
-    NOCHE("Turno noche", "14:30 – 23:30", autoCodigo = false),
-    MANANA("Turno mañana", "03:00 – 12:00", autoCodigo = false),
+    TARDE("Turno tarde", "13:00 – 22:00"),
+    NOCHE("Turno noche", "14:30 – 23:30"),
+    MANANA("Turno mañana", "03:00 – 12:00"),
 }
 
 /**
  * One-hour refreshment break ("código").
- * The 13:00–22:00 shift starts it automatically on check-in; the rest are manual.
- * When an automatic código ends, the crew member returns to PEA.
+ * The operator always chooses the start time manually; the app only counts the hour
+ * and returns the crew member to PEA when it ends.
  */
 object PjCodigo {
     const val DURATION_MS = 60L * 60L * 1000L
@@ -31,6 +30,9 @@ object PjCodigo {
 
     fun isFinished(startEpochMs: Long?, nowEpochMs: Long): Boolean =
         startEpochMs != null && nowEpochMs >= endsAt(startEpochMs)
+
+    fun isScheduled(startEpochMs: Long?, nowEpochMs: Long): Boolean =
+        startEpochMs != null && nowEpochMs < startEpochMs
 }
 
 data class PjMember(

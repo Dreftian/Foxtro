@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         EquipmentInventoryEntity::class,
         PjDutyEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class VentarioDatabase : RoomDatabase() {
@@ -48,6 +48,20 @@ abstract class VentarioDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `pj_duties` ADD COLUMN `dayOff` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `pj_duties` ADD COLUMN `siataDni` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `pj_duties` ADD COLUMN `siataName` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `pj_duties` ADD COLUMN `siataArea` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `pj_duties` ADD COLUMN `siataCargo` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `pj_duties` ADD COLUMN `siataShift` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `pj_duties` ADD COLUMN `siataSituation` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `pj_duties` ADD COLUMN `siataAttendance` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `pj_duties` ADD COLUMN `siataCheckedAtEpochMs` INTEGER")
+            }
+        }
+
         @Volatile
         private var instance: VentarioDatabase? = null
 
@@ -58,7 +72,7 @@ abstract class VentarioDatabase : RoomDatabase() {
                     VentarioDatabase::class.java,
                     DATABASE_NAME,
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { instance = it }
